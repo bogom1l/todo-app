@@ -100,8 +100,9 @@ async function firebaseStore() {
     /** What the notifier wrote about its last run and last sent notification. */
     async runStatus() {
       const get = (id) => F.getDocFromServer(F.doc(db, 'meta', id)).then((s) => s.data() || null);
-      const [run, sent] = await Promise.all([get('lastRun'), get('lastSent')]);
-      return { run, sent };
+      const [run, sent, devices] = await Promise.all([get('lastRun'), get('lastSent'),
+        F.getDocsFromServer(col('tokens')).then((s) => s.size)]);
+      return { run, sent, devices };
     },
     /** Everything, straight from the server (not the local cache). */
     async exportAll() {

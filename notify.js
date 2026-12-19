@@ -25,15 +25,17 @@ if (!dryRun && process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch') {
 }
 
 let tokens = null;
+/** Returns how many devices got it. 0 = nothing delivered, so the caller must NOT mark it as sent. */
 async function send(title, body, tag) {
   console.log(`→ ${title} | ${body.replace(/\n/g, ' / ')}`);
-  if (dryRun) return;
+  if (dryRun) return 0;
   tokens ??= (await db.collection('tokens').get()).docs.map((d) => d.id);
-  if (!tokens.length) { console.log('No devices registered (enable notifications in Settings).'); return; }
+  if (!tokens.length) { console.log('  not sent: no devices registered (Settings → Enable on this device).'); return 0; }
   const res = await admin.messaging().sendEachForMulticast({
     tokens,
     data: { title: title.slice(0, 120), body: body.slice(0, 1000), tag },
-    webpush: { headers: { Urgency: 'normal', TTL: String(60 * 60) } },
+    // high = delivered right away even when the phone is idle (Doze). It is still silent.
+    webpush: { headers: { Urgency: 'high', TTL: String(60 * 60) } },
   });
   // forget devices that unsubscribed
   await Promise.all(res.responses.map((r, i) => {
@@ -44,6 +46,8 @@ async function send(title, body, tag) {
     if (r.error) console.error('send failed:', code, r.error.message);
     return null;
   }));
+  console.log(`  delivered to ${res.successCount}/${tokens.length} device(s)`);
+  return res.successCount;
 }
 
 // ---- morning summary
@@ -53,9 +57,10 @@ if (inSummaryWindow(now)) {
   if (shouldSendSummary(now, last)) {
     const open = (await db.collection('tasks').where('status', '==', 'open').get()).docs.map((d) => d.data());
     const s = buildSummary(open, now.date);
-    if (s) await send(s.title, s.body, `summary-${now.date}`);
-    else console.log('Summary: nothing for today.');
-    if (!dryRun) await metaRef.set({ date: now.date, sentAt: Date.now() });
+    // nothing to say also counts as done for today; a failed send is retried on the next check
+    const delivered = s ? await send(s.title, s.body, `summary-${now.date}`) : 1;
+    if (!s) console.log('Summary: nothing for today.');
+    if (!dryRun && delivered) await metaRef.set({ date: now.date, sentAt: Date.now() });
   }
 }
 
@@ -67,8 +72,8 @@ for (const t of due) {
   const mins = minutesUntil(t, now);
   const title = `${t.time} · ${t.maybe ? '? ' : ''}${t.text}`;
   const body = mins > 0 ? `in ${mins} min${t.note ? ' · ' + t.note.split('\n')[0] : ''}` : 'now';
-  await send(title, body, t.id);
-  if (!dryRun) {
+  const delivered = await send(title, body, t.id);
+  if (!dryRun && delivered) { // not delivered -> try again on the next check (while still in the window)
     await t.ref.update({ notified: true });
     await db.collection('meta').doc('lastSent').set({ at: Date.now(), title: title.slice(0, 80), minsBefore: mins });
   }

@@ -412,8 +412,11 @@ async function showRunStatus() {
   const el = $('#s-runs');
   el.textContent = 'Last check: loading…';
   try {
-    const { run, sent } = await store.runStatus();
-    el.textContent = L.describeRuns(run, sent, Date.now());
+    const { run, sent, devices } = await store.runStatus();
+    const dev = devices == null ? '' : devices
+      ? `Devices that get notifications: ${devices}`
+      : 'Devices that get notifications: 0 — press “Enable on this device” on the phone/PC';
+    el.textContent = [dev, L.describeRuns(run, sent, Date.now())].filter(Boolean).join('\n');
   } catch {
     el.textContent = 'Last check: unknown (needs internet).';
   }
@@ -485,6 +488,7 @@ async function enableNotifications() {
     await store.enableNotifications(swReg);
     localStorage.setItem('notify-enabled', '1');
     status.textContent = 'Enabled on this device.';
+    showRunStatus();
   } catch (err) {
     status.textContent = err.message || String(err);
   }

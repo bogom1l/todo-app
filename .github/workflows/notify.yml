@@ -3,7 +3,7 @@ name: notify
 on:
   schedule:
     # :03, :08, :13 … — off the busy :00/:05 marks, where GitHub delays most.
-    # GitHub may still run this 5–15 min late; tasks are notified 30 min early.
+    # GitHub may still run this 5–15 min late; tasks are notified 30 min early
     - cron: '3-58/5 * * * *'
   workflow_dispatch:
 

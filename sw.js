@@ -1,7 +1,7 @@
 // Service worker: offline app shell + silent push notifications.
 importScripts('config.js');
 
-const CACHE = 'today-v4';
+const CACHE = 'today-v5';
 const SHELL = ['./', 'index.html', 'app.js', 'store.js', 'logic.js', 'config.js', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 const CDN_HOSTS = ['www.gstatic.com', 'cdn.jsdelivr.net'];

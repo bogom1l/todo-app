@@ -356,12 +356,26 @@ async function doImport() {
     for (const r of importPreview.rules) await store.addRule(r);
     toast(`Imported ${importPreview.rules.length} recurring item(s)`);
   } else {
-    // keep the file order inside each day/month
-    const counters = new Map();
-    const list = importPreview.items.map((t) => {
+    // Fit into what each day already has: "!" lines go first, timed ones by time, the rest at the end
+    // (in file order).
+    const byKey = new Map();
+    const dayOf = (key) => byKey.get(key) || byKey.set(key, state.open.filter((x) =>
+      key.startsWith('m:') ? !x.date && x.month === key.slice(2) : x.date === key)).get(key);
+    const pinned = new Map();
+    const list = importPreview.items.map(({ pin, ...t }) => {
       const key = t.date || `m:${t.month}`;
-      const n = (counters.get(key) || 0) + 1; counters.set(key, n);
-      return { ...t, order: n * 1000 };
+      const day = dayOf(key);
+      let order;
+      if (pin) {
+        const n = (pinned.get(key) || 0) + 1; pinned.set(key, n);
+        const first = Math.min(1000, ...state.open.filter((x) => (t.date ? x.date === t.date : false)).map((x) => x.order ?? 0));
+        order = first - 100000 + n; // before everything, pinned lines keep file order
+      } else {
+        order = L.orderForNew(day, t.time);
+      }
+      const item = { ...t, order };
+      day.push(item);
+      return item;
     });
     await store.addTasks(list);
     toast(`Imported ${list.length} item(s)`);
@@ -369,6 +383,17 @@ async function doImport() {
   importPreview = null;
   $('#s-import-text').value = '';
   $('#s-import-preview').classList.add('hidden');
+}
+
+async function showRunStatus() {
+  const el = $('#s-runs');
+  el.textContent = 'Last check: loading…';
+  try {
+    const { run, sent } = await store.runStatus();
+    el.textContent = L.describeRuns(run, sent, Date.now());
+  } catch {
+    el.textContent = 'Last check: unknown (needs internet).';
+  }
 }
 
 async function addWorkCalendar() {
@@ -530,7 +555,7 @@ function wire() {
   });
   $('#e-reopen').addEventListener('click', async () => { $('#editor').close(); await reopen(state.editing); });
 
-  $('#open-settings').addEventListener('click', () => { renderRules(); $('#settings').showModal(); });
+  $('#open-settings').addEventListener('click', () => { renderRules(); showRunStatus(); $('#settings').showModal(); });
   $('#s-close').addEventListener('click', () => $('#settings').close());
   $('#s-notify').addEventListener('click', enableNotifications);
   $('#s-test').addEventListener('click', testNotification);

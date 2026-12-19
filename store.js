@@ -37,6 +37,7 @@ async function firebaseStore() {
     localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }),
   });
   const col = (n) => F.collection(db, n);
+  let foregroundHooked = false;
   const snapList = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
   return {
@@ -119,18 +120,30 @@ async function firebaseStore() {
       }
     },
 
-    async enableNotifications(registration) {
+    /**
+     * Register this device for push and listen while the app is open.
+     * ask=true (the button) may show the permission prompt; ask=false (every app start) only runs
+     * when permission was already given: it refreshes the token and re-attaches the listener,
+     * which is lost on every reload.
+     */
+    async enableNotifications(registration, ask = true) {
       const M = await import(`${SDK}/firebase-messaging.js`);
       if (!(await M.isSupported())) throw new Error('Push is not supported in this browser.');
-      const perm = await Notification.requestPermission();
-      if (perm !== 'granted') throw new Error('Notification permission was not granted.');
+      if (ask) {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') throw new Error('Notification permission was not granted.');
+      } else if (Notification.permission !== 'granted') return null;
       const messaging = M.getMessaging(app);
       const token = await M.getToken(messaging, { vapidKey: cfg.vapidKey, serviceWorkerRegistration: registration });
       await F.setDoc(F.doc(db, 'tokens', token), { token, createdAt: Date.now(), ua: navigator.userAgent });
-      // While the app is open, show the same silent notification ourselves.
-      M.onMessage(messaging, (p) => registration.showNotification(p.data?.title || 'To-do', {
-        body: p.data?.body || '', tag: p.data?.tag, silent: true, icon: 'icons/icon-192.png', badge: 'icons/badge.png',
-      }));
+      if (!foregroundHooked) {
+        foregroundHooked = true;
+        // When the app is on screen, Firebase hands the message to the page instead of showing it:
+        // show the same silent notification ourselves.
+        M.onMessage(messaging, (p) => registration.showNotification(p.data?.title || 'To-do', {
+          body: p.data?.body || '', tag: p.data?.tag, silent: true, icon: 'icons/icon-192.png', badge: 'icons/badge.png',
+        }));
+      }
       return token;
     },
   };

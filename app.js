@@ -408,7 +408,7 @@ async function addWorkCalendar() {
     if (add.length || restore.length) await store.putTasks([...add, ...restore]);
     status.textContent = !add.length && !restore.length
       ? `Nothing missing: all ${skipped} days already have it.`
-      : `Added ${add.length}, brought back ${restore.length} deleted · ${skipped} days already had it.`;
+      : `Added ${add.length}, brought back ${restore.length} deleted · ${skipped} days already had it open.`;
   } catch (err) {
     status.textContent = `Stopped (needs internet): ${err.message || err}. Press again to continue.`;
   } finally { btn.disabled = false; }

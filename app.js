@@ -5,7 +5,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const state = {
-  open: [], rules: [], view: 'days', today: L.ymd(new Date()),
+  open: [], rules: [], view: 'days', today: L.ymd(new Date()), extraDays: 0,
   history: [], historyAll: false, historyLoaded: false, editing: null, checked: new Set(),
 };
 let store, swReg = null, sortables = [];
@@ -14,7 +14,19 @@ let store, swReg = null, sortables = [];
 
 const fmtDay = (d) => L.parseYmd(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const fmtMonth = (ym) => L.parseYmd(`${ym}-01`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-const windowDates = () => L.dateRange(state.today, L.DAYS_AHEAD + 1);
+// Days shown: today + 21, plus 21 more per "Show 21 more days" press, never past the calendar end.
+const LAST_DAY = L.WORK_CALENDAR_END;
+function visibleEnd() {
+  const end = L.addDays(state.today, L.DAYS_AHEAD + state.extraDays);
+  return end < LAST_DAY ? end : LAST_DAY;
+}
+function rangeTo(end) {
+  const out = [];
+  for (let d = state.today; d <= end; d = L.addDays(d, 1)) out.push(d);
+  return out;
+}
+const windowDates = () => rangeTo(visibleEnd());                       // Days view + recurring items
+const baseDates = () => L.dateRange(state.today, L.DAYS_AHEAD + 1);   // the "Add to" menu stays short
 function dayLabel(d) {
   if (d === state.today) return 'Today';
   if (d === L.addDays(state.today, 1)) return 'Tomorrow';
@@ -60,7 +72,7 @@ function renderDays() {
   const bar = overdueCount ? `<div class="overdue-bar"><span>${overdueCount} not done from earlier days</span>
     <button class="btn" id="move-overdue">Move all to today</button></div>` : '';
   $('#view').innerHTML = bar + overdue.map((d) => section(d, 'overdue')).join('') +
-    windowDates().map((d) => section(d, d === state.today ? 'today' : '')).join('');
+    windowDates().map((d) => section(d, d === state.today ? 'today' : '')).join('') + moreDaysButton();
 
   markLate();
   if (window.Sortable) {
@@ -93,6 +105,19 @@ function markLate() {
     }
     badge.innerHTML = `${CLOCK}${L.formatLate(late)}`;
   });
+}
+
+function moreDaysButton() {
+  const end = visibleEnd();
+  if (end >= LAST_DAY) return `<p class="muted small" style="margin:20px 0">End of the calendar (${fmtDay(LAST_DAY)} ${LAST_DAY.slice(0, 4)}).</p>`;
+  const left = Math.round((L.parseYmd(LAST_DAY) - L.parseYmd(end)) / 86400000);
+  return `<button class="more" id="more-days">Show ${Math.min(L.DAYS_AHEAD, left)} more days</button>`;
+}
+
+async function showMoreDays() {
+  state.extraDays += L.DAYS_AHEAD;
+  render();
+  syncInstances(); // recurring items (rent, Yettel, birthdays…) for the new days
 }
 
 async function onDrop(evt) {
@@ -178,7 +203,7 @@ async function loadOlder(rerender = true) {
 function fillTargets() {
   const sel = $('#add-target');
   const keep = sel.value;
-  const days = windowDates().map((d) => `<option value="${d}">${dayLabel(d) || fmtDay(d)}</option>`);
+  const days = baseDates().map((d) => `<option value="${d}">${dayLabel(d) || fmtDay(d)}</option>`);
   const months = Array.from({ length: 12 }, (_, i) => L.addMonths(L.monthOf(state.today), i))
     .map((ym) => `<option value="m:${ym}">${fmtMonth(ym)} (no day)</option>`);
   sel.innerHTML = `<optgroup label="Day">${days.join('')}</optgroup><optgroup label="Month">${months.join('')}</optgroup>`;
@@ -554,6 +579,7 @@ function wire() {
   $('#view').addEventListener('click', (e) => {
     if (swipeJustHappened && swipeJustHappened.contains(e.target)) return;
     if (e.target.id === 'move-overdue') { moveOverdueToToday(); return; }
+    if (e.target.id === 'more-days') { showMoreDays(); return; }
     const h = e.target.closest('h2[data-target]');
     if (h) { $('#add-target').value = h.dataset.target; $('#add-text').focus(); return; }
     if (e.target.id === 'older') { loadOlder(); return; }

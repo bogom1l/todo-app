@@ -256,7 +256,7 @@ test('nextRunStats / describeRuns', () => {
   const c = nextRunStats(b, t0 + 16 * 60000 + 5 * 3600000); // off for 5 h: not counted
   assert.deepEqual(c.recent, [11]);
   assert.match(describeRuns(b, null, t0 + 20 * 60000), /\(11 min late\) · 4 min ago/);
-  assert.match(describeRuns(null, null, 0), /No checks yet/);
+  assert.match(describeRuns(null, null, 0), /No scheduled checks yet/);
 });
 
 test('parseTodayTxt: explicit dates in headers and wrap past a week', () => {

@@ -134,6 +134,15 @@ function renderMonths() {
   const first = L.monthOf(state.today);
   const lastWindow = L.addDays(state.today, L.DAYS_AHEAD);
   let html = '';
+  // month-only tasks (no day) whose month is over and still not done
+  const missed = L.sortTasks(state.open.filter((t) => !t.date && t.month && t.month < first))
+    .sort((a, b) => a.month.localeCompare(b.month));
+  if (missed.length) {
+    html += `<div class="overdue-bar"><span>${missed.length} not done from earlier months</span>
+      <button class="btn" id="move-overdue-months">Move to this month</button></div>
+      <section class="day overdue"><h2><span>Earlier months</span><span class="sub">not done</span></h2>
+      <ul class="list">${missed.map((t) => taskHtml({ ...t, note: [fmtMonth(t.month), t.note].filter(Boolean).join(' · ') })).join('')}</ul></section>`;
+  }
   for (let i = 0; i < 12; i++) {
     const ym = L.addMonths(first, i);
     const undated = L.sortTasks(state.open.filter((t) => !t.date && t.month === ym));
@@ -310,6 +319,15 @@ async function postpone(id) {
   const order = L.orderForNew(state.open.filter((x) => x.date === date), t.time);
   await store.updateTask(id, { date, month: L.monthOf(date), order, notified: false });
   toast(`Moved to ${dayLabel(date) || fmtDay(date)}`, 'Undo', () => store.updateTask(id, before));
+}
+
+async function moveOverdueMonths() {
+  const first = L.monthOf(state.today);
+  const missed = state.open.filter((t) => !t.date && t.month && t.month < first);
+  if (!missed.length) return;
+  await store.updateMany(missed.map((t) => ({ id: t.id, patch: { month: first } })));
+  toast(`Moved ${missed.length} to ${fmtMonth(first)}`, 'Undo',
+    () => store.updateMany(missed.map((t) => ({ id: t.id, patch: { month: t.month } }))));
 }
 
 async function moveOverdueToToday() {
@@ -656,6 +674,7 @@ function wire() {
   $('#view').addEventListener('click', (e) => {
     if (swipeJustHappened && swipeJustHappened.contains(e.target)) return;
     if (e.target.id === 'move-overdue') { moveOverdueToToday(); return; }
+    if (e.target.id === 'move-overdue-months') { moveOverdueMonths(); return; }
     if (e.target.id === 'more-days') { showMoreDays(); return; }
     const h = e.target.closest('h2[data-target]');
     if (h) { setTarget(h.dataset.target); $('#add-text').focus(); return; }

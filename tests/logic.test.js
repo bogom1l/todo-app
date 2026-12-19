@@ -4,6 +4,7 @@ import {
   addDays, ruleOccursOn, ruleInstances, parseRuleLine, parseRules, formatRule, parseTaskText,
   orderForNew, minutesUntil, shouldNotify, parseTodayTxt, parseCalendarTxt, zonedNow, addMonths,
   shouldSendSummary, buildSummary, backupToText, workCalendarTasks, HOLIDAYS_BG, weekday,
+  nextRunStats, describeRuns,
 } from '../logic.js';
 
 test('workCalendarTasks: holidays first, work on other weekdays', () => {
@@ -133,6 +134,7 @@ test('notification window: 30 min before, tolerant to a late cron', () => {
   assert.ok(!shouldNotify({ ...t, status: 'done' }, now));
   assert.ok(!shouldNotify({ ...t, time: '09:00' }, now));          // 80 min away
   assert.ok(shouldNotify({ ...t, time: '07:35' }, now));           // 5 min late is fine
+  assert.ok(shouldNotify({ ...t, time: '07:20' }, now));           // 20 min late: still sent
   assert.ok(!shouldNotify({ ...t, time: '07:00' }, now));          // 40 min late: skip
   assert.ok(!shouldNotify({ ...t, time: null }, now));             // no time: never
   // across midnight
@@ -200,6 +202,27 @@ test('parseTodayTxt assigns weekdays forward from today', () => {
   assert.equal(mon[2].note, 'AKO NE SE OBADQT do petak -> az da zvunna.');
   assert.equal(tasks.filter((t) => t.date === '2026-12-22').length, 1);
   assert.equal(mon[0].month, '2026-12');
+});
+
+test('parseTodayTxt: full dates with year and ! pin', () => {
+  const t = parseTodayTxt('Pon 27.12.2027::\n!Неработен (почивен) ден — x\n09:00 - work\n//\n', '2026-12-19');
+  assert.equal(t[0].date, '2027-12-27');
+  assert.equal(t[0].pin, true);
+  assert.equal(t[0].text, 'Неработен (почивен) ден — x');
+  assert.equal(t[1].time, '09:00');
+  assert.equal(t[1].pin, undefined);
+});
+
+test('nextRunStats / describeRuns', () => {
+  const t0 = Date.UTC(2026, 11, 21, 15, 30);
+  const a = nextRunStats(null, t0);
+  assert.equal(a.lateMin, null);
+  const b = nextRunStats(a, t0 + 16 * 60000);
+  assert.equal(b.gapMin, 16); assert.equal(b.lateMin, 11); assert.deepEqual(b.recent, [11]);
+  const c = nextRunStats(b, t0 + 16 * 60000 + 5 * 3600000); // off for 5 h: not counted
+  assert.deepEqual(c.recent, [11]);
+  assert.match(describeRuns(b, null, t0 + 20 * 60000), /\(11 min late\) · 4 min ago/);
+  assert.match(describeRuns(null, null, 0), /No checks yet/);
 });
 
 test('parseTodayTxt: explicit dates in headers and wrap past a week', () => {

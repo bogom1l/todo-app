@@ -85,6 +85,12 @@ async function firebaseStore() {
     async addRule(r) { await F.addDoc(col('rules'), { ...r, createdAt: Date.now() }); },
     deleteRule: (id) => F.deleteDoc(F.doc(db, 'rules', id)),
 
+    /** What the notifier wrote about its last run and last sent notification. */
+    async runStatus() {
+      const get = (id) => F.getDocFromServer(F.doc(db, 'meta', id)).then((s) => s.data() || null);
+      const [run, sent] = await Promise.all([get('lastRun'), get('lastSent')]);
+      return { run, sent };
+    },
     /** Everything, straight from the server (not the local cache). */
     async exportAll() {
       const [t, r] = await Promise.all([F.getDocsFromServer(col('tasks')), F.getDocsFromServer(col('rules'))]);
@@ -159,6 +165,12 @@ function demoStore() {
     },
     async addRule(r) { data.rules[uid()] = { ...r, createdAt: Date.now() }; save(); },
     async deleteRule(id) { delete data.rules[id]; save(); },
+    async runStatus() {
+      // demo: pretend the last checks were a bit late, to show the line
+      const at = Date.now() - 4 * 60000;
+      return { run: { at, lateMin: 6, recent: [2, 3, 6, 4, 11, 3, 5] },
+        sent: { at: at - 3600000, title: '18:00 · demo task', minsBefore: 19 } };
+    },
     async exportAll() {
       return {
         tasks: Object.entries(data.tasks).map(([id, t]) => ({ id, ...t })),

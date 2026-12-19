@@ -2,7 +2,8 @@
 
 export const DAYS_AHEAD = 21;        // today + 21 more days are shown
 export const NOTIFY_LEAD_MIN = 30;   // notify this many minutes before a timed task
-export const NOTIFY_LATE_MIN = 10;   // still notify if the cron is up to this late after start
+export const NOTIFY_LATE_MIN = 25;   // still notify if the cron is up to this late after start (late beats never)
+export const CRON_EVERY_MIN = 5;     // .github/workflows/notify.yml runs every 5 minutes
 export const TIME_ZONE = 'Europe/Sofia';
 
 // ---------- dates (all as 'YYYY-MM-DD' strings, local calendar dates) ----------
@@ -121,14 +122,15 @@ export function formatRule(r) {
  */
 export function parseTaskText(raw) {
   let s = raw.trim().replace(/^-\s*/, '');
-  let maybe = false, time = null, kind = 'task';
+  let maybe = false, time = null, kind = 'task', pin = false;
+  if (s.startsWith('!')) { pin = true; s = s.slice(1).trim(); } // import: first task of the day
   if (s.startsWith('?')) { maybe = true; s = s.slice(1).trim(); }
   const tm = /^(\d{1,2}):(\d{2})\s*(?:-\s*)?(.*)$/.exec(s);
   if (tm && normTime(tm[1], tm[2])) { time = normTime(tm[1], tm[2]); s = tm[3].trim(); }
   if (!maybe && s.startsWith('?')) { maybe = true; s = s.slice(1).trim(); }
   const th = /^think:\s*/i.exec(s);
   if (th) { kind = 'think'; s = s.slice(th[0].length); }
-  return { text: s, time, maybe, kind };
+  return { text: s, time, maybe, kind, ...(pin ? { pin: true } : {}) };
 }
 
 // ---------- ordering ----------
@@ -224,6 +226,33 @@ export function workCalendarTasks(from, to, openTasks = []) {
   return out;
 }
 
+// ---------- check-run stats (how late GitHub runs the notifier) ----------
+
+/** New meta/lastRun doc from the previous one. late = minutes beyond the expected 5-minute gap. */
+export function nextRunStats(prev, nowMs, keep = 48) {
+  const gap = prev?.at ? (nowMs - prev.at) / 60000 : null;
+  const late = gap == null ? null : Math.max(0, Math.round(gap - CRON_EVERY_MIN));
+  // a gap over 3 hours means the notifier was off (e.g. not set up) — not a GitHub delay
+  const recent = [...(prev?.recent || []), ...(late != null && gap < 180 ? [late] : [])].slice(-keep);
+  return { at: nowMs, gapMin: gap == null ? null : Math.round(gap), lateMin: late, recent };
+}
+
+export function describeRuns(run, sent, nowMs) {
+  if (!run?.at) return 'No checks yet. They start once the FIREBASE_SERVICE_ACCOUNT secret is set.';
+  const hhmm = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const ago = Math.round((nowMs - run.at) / 60000);
+  const lines = [`Last check: ${hhmm(run.at)}${run.lateMin != null ? ` (${run.lateMin} min late)` : ''} · ${ago} min ago`];
+  if (run.recent?.length) {
+    const r = [...run.recent].sort((a, b) => a - b);
+    const median = r[Math.floor(r.length / 2)];
+    lines.push(`Last ${r.length} checks: usually ${median} min late, worst ${r.at(-1)} min`);
+  }
+  if (sent?.at) {
+    lines.push(`Last notification: ${hhmm(sent.at)} · “${sent.title}”${sent.minsBefore != null ? ` · ${sent.minsBefore >= 0 ? `${sent.minsBefore} min before` : `${-sent.minsBefore} min after`} start` : ''}`);
+  }
+  return lines.join('\n');
+}
+
 // ---------- morning summary ----------
 
 export const SUMMARY_FROM_MIN = 6 * 60 + 30; // 06:30 Sofia
@@ -314,12 +343,12 @@ export function parseTodayTxt(text, today) {
     const trimmed = line.trim();
     if (!trimmed || trimmed === '...') continue;
     if (/^\/\/+$/.test(trimmed)) { last = null; continue; }
-    const h = /^([^\s:]+)\s*(\d{1,2}\.\d{1,2})?\.?\s*::\s*(.*)$/.exec(trimmed);
+    const h = /^([^\s:]+)\s*(\d{1,2}\.\d{1,2}(?:\.\d{4})?)?\.?\s*::\s*(.*)$/.exec(trimmed);
     if (h && weekdayOf(h[1]) != null) {
       const wd = weekdayOf(h[1]);
       if (h[2]) {
-        const [dd, mm] = h[2].split('.').map(Number);
-        date = dateFromDayMonth(dd, mm, today);
+        const [dd, mm, yy] = h[2].split('.').map(Number);
+        date = yy ? `${yy}-${pad(mm)}-${pad(dd)}` : dateFromDayMonth(dd, mm, today);
       } else {
         date = prevDate ? nextWeekday(prevDate, wd, false) : nextWeekday(today, wd, true);
       }

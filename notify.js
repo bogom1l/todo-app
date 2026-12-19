@@ -3,7 +3,7 @@
 //  - one morning summary of today's tasks, from 06:30 Sofia time (once a day)
 // Needs env FIREBASE_SERVICE_ACCOUNT (the service-account JSON). `--dry-run` only prints.
 import admin from 'firebase-admin';
-import { zonedNow, addDays, shouldNotify, minutesUntil, inSummaryWindow, shouldSendSummary, buildSummary } from './logic.js';
+import { zonedNow, addDays, shouldNotify, minutesUntil, inSummaryWindow, shouldSendSummary, buildSummary, nextRunStats } from './logic.js';
 
 const dryRun = process.argv.includes('--dry-run');
 const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || 'null');
@@ -14,6 +14,15 @@ admin.initializeApp({ credential: admin.credential.cert(sa) });
 const db = admin.firestore();
 const now = zonedNow();
 console.log(`${now.date} ${Math.floor(now.minutes / 60)}:${String(now.minutes % 60).padStart(2, '0')} Sofia`);
+
+// ---- how late is GitHub? (shown in the app: Settings → Notifications)
+// Only scheduled runs count; a manual "Run workflow" would make the gaps look wrong.
+if (!dryRun && process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch') {
+  const runRef = db.collection('meta').doc('lastRun');
+  const stats = nextRunStats((await runRef.get()).data(), Date.now());
+  await runRef.set(stats);
+  console.log(`gap since previous check: ${stats.gapMin ?? '—'} min (late ${stats.lateMin ?? '—'})`);
+}
 
 let tokens = null;
 async function send(title, body, tag) {
@@ -59,5 +68,8 @@ for (const t of due) {
   const title = `${t.time} · ${t.maybe ? '? ' : ''}${t.text}`;
   const body = mins > 0 ? `in ${mins} min${t.note ? ' · ' + t.note.split('\n')[0] : ''}` : 'now';
   await send(title, body, t.id);
-  if (!dryRun) await t.ref.update({ notified: true });
+  if (!dryRun) {
+    await t.ref.update({ notified: true });
+    await db.collection('meta').doc('lastSent').set({ at: Date.now(), title: title.slice(0, 80), minsBefore: mins });
+  }
 }

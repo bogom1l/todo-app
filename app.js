@@ -371,6 +371,29 @@ async function doImport() {
   $('#s-import-preview').classList.add('hidden');
 }
 
+async function addWorkCalendar() {
+  const status = $('#s-workcal-status');
+  const btn = $('#s-workcal');
+  const list = L.workCalendarTasks(state.today, L.WORK_CALENDAR_END, state.open)
+    .filter((t) => !state.open.some((o) => o.id === t.id));
+  if (!list.length) { status.textContent = 'Already added.'; return; }
+  btn.disabled = true;
+  try {
+    let done = 0;
+    for (let i = 0; i < list.length; i += 40) {
+      const group = list.slice(i, i + 40);
+      // 4 small parallel chunks: each id is checked first, so nothing is duplicated
+      await Promise.all([0, 10, 20, 30].map((k) => store.ensureInstances(group.slice(k, k + 10))));
+      done += group.length;
+      status.textContent = `Adding… ${done}/${list.length}`;
+    }
+    const holidays = list.filter((t) => t.id.startsWith('hol_')).length;
+    status.textContent = `Done: ${list.length - holidays} work days, ${holidays} non-working days.`;
+  } catch (err) {
+    status.textContent = `Stopped (needs internet): ${err.message || err}. Press again to continue.`;
+  } finally { btn.disabled = false; }
+}
+
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
@@ -524,6 +547,7 @@ function wire() {
   $('#s-import-kind').addEventListener('change', () => { importPreview = null; $('#s-import').disabled = true; });
   $('#s-import').addEventListener('click', doImport);
   $('#s-signout').addEventListener('click', () => store.signOut());
+  $('#s-workcal').addEventListener('click', addWorkCalendar);
   $('#s-backup-json').addEventListener('click', () => backup('json'));
   $('#s-backup-txt').addEventListener('click', () => backup('txt'));
   $('#s-restore').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });

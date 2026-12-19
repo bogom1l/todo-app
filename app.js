@@ -399,21 +399,16 @@ async function showRunStatus() {
 async function addWorkCalendar() {
   const status = $('#s-workcal-status');
   const btn = $('#s-workcal');
-  const list = L.workCalendarTasks(state.today, L.WORK_CALENDAR_END, state.open)
-    .filter((t) => !state.open.some((o) => o.id === t.id));
-  if (!list.length) { status.textContent = 'Already added.'; return; }
   btn.disabled = true;
+  status.textContent = 'Checking…';
   try {
-    let done = 0;
-    for (let i = 0; i < list.length; i += 40) {
-      const group = list.slice(i, i + 40);
-      // 4 small parallel chunks: each id is checked first, so nothing is duplicated
-      await Promise.all([0, 10, 20, 30].map((k) => store.ensureInstances(group.slice(k, k + 10))));
-      done += group.length;
-      status.textContent = `Adding… ${done}/${list.length}`;
-    }
-    const holidays = list.filter((t) => t.id.startsWith('hol_')).length;
-    status.textContent = `Done: ${list.length - holidays} work days, ${holidays} non-working days.`;
+    // every task from today on (open, done and deleted), straight from the server
+    const all = await store.tasksFrom(state.today);
+    const { add, restore, skipped } = L.planWorkCalendar(state.today, L.WORK_CALENDAR_END, all);
+    if (add.length || restore.length) await store.putTasks([...add, ...restore]);
+    status.textContent = !add.length && !restore.length
+      ? `Nothing missing: all ${skipped} days already have it.`
+      : `Added ${add.length}, brought back ${restore.length} deleted · ${skipped} days already had it.`;
   } catch (err) {
     status.textContent = `Stopped (needs internet): ${err.message || err}. Press again to continue.`;
   } finally { btn.disabled = false; }

@@ -1,0 +1,67 @@
+# Today: стъпки за пускане
+
+Всичко е безплатно. Отнема около 15 минути, веднъж.
+
+## 1. GitHub хранилище
+1. Отвори https://github.com/new, сложи име **todo-app**, избери **Public** и не добавяй README. Натисни **Create repository**.
+2. Кажи на Claude, че е готово. Той качва кода с `git push` (първия път Windows ще отвори прозорец за вход в GitHub).
+3. В хранилището: **Settings → Pages → Branch: `main` / `(root)` → Save**.
+   След около минута приложението е на **https://bogom1l.github.io/todo-app/**
+
+## 2. Firebase проект
+Отвори https://console.firebase.google.com → **Create a project** → име `today` → Google Analytics: **off**.
+
+**a) Вход**
+- **Build → Authentication → Get started → Email/Password → Enable → Save**.
+- Таб **Users → Add user**: твоят имейл и парола (нова, само за това приложение).
+- Копирай **User UID** от таблицата.
+- Таб **Settings → Authorized domains → Add domain** → `bogom1l.github.io`.
+
+**b) База**
+- **Build → Firestore Database → Create database** → location `eur3 (europe-west)` → **Production mode**.
+- Таб **Rules**: постави съдържанието на `firestore.rules`, като замениш `PASTE_YOUR_UID` с твоя UID → **Publish**.
+
+**c) Конфигурация за приложението** (тези стойности са публични, можеш да ги пратиш на Claude в чата)
+- ⚙ **Project settings → General → Your apps → `</>` (Web)** → име `today` → **Register app**. Копирай обекта `firebaseConfig`.
+- ⚙ **Project settings → Cloud Messaging → Web Push certificates → Generate key pair**. Копирай ключа.
+- Прати двете на Claude или ги сложи сам в `config.js`.
+
+**d) Ключ за известията** (⚠ този е таен: НЕ го пращай в чата)
+- ⚙ **Project settings → Service accounts → Generate new private key** → изтегля се JSON файл.
+- В GitHub хранилището: **Settings → Secrets and variables → Actions → New repository secret**
+  - Name: `FIREBASE_SERVICE_ACCOUNT`
+  - Secret: цялото съдържание на JSON файла
+- След това изтрий JSON файла от компютъра.
+
+## 3. Телефон (Samsung)
+1. Отвори https://bogom1l.github.io/todo-app/ в **Chrome** и влез.
+2. **⋮ → Add to Home screen → Install**.
+3. Отвори приложението от иконата → ⚙ **Settings → Enable on this device → Allow**.
+4. Натисни **Test notification**. Когато се появи, задръж пръст върху него → **Silent** (или: Settings на телефона → Notifications → App notifications → Today → Silent). Така Samsung няма да звъни и вибрира, каквото и да стане.
+
+## 4. Компютър
+Отвори същия адрес в Chrome или Edge. Иконата за инсталиране в адресната лента го прави отделно приложение. Не е задължително.
+
+## 5. Внасяне на сегашните списъци
+⚙ **Settings → Import**, в този ред:
+1. **recurring rules**: съдържанието на `private/1-rules.txt` → Preview → Import
+2. **calendar**: `private/2-calendar.txt` → Preview → Import (сметките, които правилата създават сами, се пропускат)
+3. **today.txt**: целият ти today.txt → Preview → Import
+
+## 6. Проверка на известията
+GitHub → **Actions → notify → Run workflow**. В лога пише колко задачи е намерил и на кои е пратил известие.
+Нормално е GitHub да пуска проверката с 5–15 минути закъснение. Затова известието идва 30 минути преди задачата.
+
+---
+
+### Как се ползва
+- **Добавяне:** пишеш горе и натискаш Enter. В падащото меню избираш ден или месец (кликът върху заглавие на ден също го избира).
+  - `18:00 звънни на баба` → с час (и известие)
+  - `?нещо` → „може би“
+  - `15.04 торта за мама` → на конкретна дата, дори извън 21-те дни
+  - `think: ...` → за размисъл
+- **Отметка:** кръгчето. Задачата отива в **History** завинаги. Има Undo за 5 секунди.
+- **Промяна / бележка / преместване:** кликни върху текста. На компютър можеш и да влачиш между дните, на телефона със задържане.
+- **Пропуснати задачи** остават в червено най-горе, докато не ги преместиш.
+- **Months:** нещата за месеца без дата, задачите след 21-ия ден и повтарящите се (↻).
+- **Повтарящи се:** ⚙ Settings → Recurring, напр. `monthly 25 | Yettel Bill`, `yearly 15.04 | Рожден ден мама`.

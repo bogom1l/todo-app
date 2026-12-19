@@ -1,7 +1,12 @@
-// Service worker: offline app shell + silent push notifications.
+// Service worker: offline app shell + push notifications (tasks vibrate, the morning summary stays silent).
 importScripts('config.js');
+// Tasks: normal notification with a short vibration (sound/pop-up/lights are set on the phone).
+// Morning summary: silent, so it doesn't buzz at 06:30.
+self.notifyStyle = (tag) => (String(tag || '').startsWith('summary')
+  ? { silent: true }
+  : { silent: false, vibrate: [300, 150, 300], requireInteraction: false });
 
-const CACHE = 'today-v18';
+const CACHE = 'today-v19';
 const SHELL = ['./', 'index.html', 'app.js', 'store.js', 'logic.js', 'config.js', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 const CDN_HOSTS = ['www.gstatic.com', 'cdn.jsdelivr.net'];
@@ -48,7 +53,7 @@ if (cfg?.firebase?.apiKey && !cfg.firebase.apiKey.startsWith('PASTE')) {
   firebase.messaging().onBackgroundMessage((p) => {
     const d = p.data || {};
     return self.registration.showNotification(d.title || 'To-do', {
-      body: d.body || '', tag: d.tag, silent: true, renotify: false,
+      body: d.body || '', tag: d.tag, ...self.notifyStyle(d.tag), renotify: false,
       icon: 'icons/icon-192.png', badge: 'icons/badge.png', data: { url: './' },
     });
   });

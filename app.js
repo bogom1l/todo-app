@@ -593,8 +593,8 @@ async function testNotification() {
       status.textContent = 'Permission not granted.'; return;
     }
     swReg = swReg || await navigator.serviceWorker.ready;
-    await swReg.showNotification('Test · 18:00 call grandma', { body: 'Silent notification test', silent: true, tag: 'test', icon: 'icons/icon-192.png', badge: 'icons/badge.png' });
-    status.textContent = 'Sent. It should appear without sound or vibration.';
+    await swReg.showNotification('Test · 18:00 call grandma', { body: 'Test: in 30 min', silent: false, vibrate: [300, 150, 300], tag: 'test', icon: 'icons/icon-192.png', badge: 'icons/badge.png' });
+    status.textContent = 'Sent. On the phone it should vibrate (sound, pop-up and lights follow the phone\'s settings).';
   } catch (err) { status.textContent = err.message || String(err); }
 }
 

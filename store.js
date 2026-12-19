@@ -145,9 +145,9 @@ async function firebaseStore() {
       if (!foregroundHooked) {
         foregroundHooked = true;
         // When the app is on screen, Firebase hands the message to the page instead of showing it:
-        // show the same silent notification ourselves.
+        // show the same notification ourselves.
         M.onMessage(messaging, (p) => registration.showNotification(p.data?.title || 'To-do', {
-          body: p.data?.body || '', tag: p.data?.tag, silent: true, icon: 'icons/icon-192.png', badge: 'icons/badge.png',
+          body: p.data?.body || '', tag: p.data?.tag, ...(String(p.data?.tag || '').startsWith('summary') ? { silent: true } : { silent: false, vibrate: [300, 150, 300] }), icon: 'icons/icon-192.png', badge: 'icons/badge.png',
         }));
       }
       return token;

@@ -1,4 +1,4 @@
-// Run by GitHub Actions every ~5 min. Sends silent pushes:
+// Run by GitHub Actions every ~5 min. Sends pushes:
 //  - one per timed task, 30 min before it
 //  - one morning summary of today's tasks, from 06:30 Sofia time (once a day)
 // Needs env FIREBASE_SERVICE_ACCOUNT (the service-account JSON). `--dry-run` only prints.
@@ -37,7 +37,7 @@ async function send(title, body, tag) {
   const res = await admin.messaging().sendEachForMulticast({
     tokens,
     data: { title: title.slice(0, 120), body: body.slice(0, 1000), tag },
-    // high = delivered right away even when the phone is idle (Doze). It is still silent.
+    // high = delivered right away even when the phone is idle (Doze). The phone decides sound/vibration.
     webpush: { headers: { Urgency: 'high', TTL: String(60 * 60) } },
   });
   // forget devices that unsubscribed

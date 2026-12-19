@@ -3,8 +3,29 @@ import assert from 'node:assert/strict';
 import {
   addDays, ruleOccursOn, ruleInstances, parseRuleLine, parseRules, formatRule, parseTaskText,
   orderForNew, minutesUntil, shouldNotify, parseTodayTxt, parseCalendarTxt, zonedNow, addMonths,
-  shouldSendSummary, buildSummary, backupToText,
+  shouldSendSummary, buildSummary, backupToText, workCalendarTasks, HOLIDAYS_BG, weekday,
 } from '../logic.js';
+
+test('workCalendarTasks: holidays first, work on other weekdays', () => {
+  const open = [{ date: '2026-12-21', order: 1000, time: '08:00' }, { date: '2026-12-21', order: 2000, time: null },
+    { date: '2026-12-24', order: 1000, text: 'x' }];
+  const all = workCalendarTasks('2026-12-19', '2027-12-31', open);
+  const byId = Object.fromEntries(all.map((t) => [t.id, t]));
+  assert.ok(!byId['work_2026-12-19'] && !byId['work_2026-12-20']);             // weekend
+  assert.equal(byId['work_2026-12-21'].time, '08:30');
+  assert.ok(byId['work_2026-12-21'].order > 1000 && byId['work_2026-12-21'].order < 2000); // after 08:00
+  assert.ok(byId['hol_2026-12-24'].order < 1000);                             // first of the day
+  assert.ok(byId['hol_2026-12-24'].text.startsWith('Неработен (почивен) ден — Бъдни вечер'));
+  assert.ok(!byId['work_2026-12-24'] && !byId['work_2026-12-28'] && !byId['work_2027-05-04']);
+  assert.ok(byId['hol_2026-12-26']);                                          // holiday on a Saturday still listed
+  assert.ok(byId['work_2027-12-31']);
+  assert.equal(all.filter((t) => t.id.startsWith('hol_')).length, Object.keys(HOLIDAYS_BG).length);
+  // compensation days land on Mondays/Tuesdays
+  for (const d of ['2026-12-28', '2027-05-04', '2027-12-27', '2027-12-28']) assert.ok([1, 2].includes(weekday(d)), d);
+  // sanity: date + weekday of a few fixed holidays
+  assert.equal(weekday('2027-05-02'), 0); // Easter Sunday
+  assert.equal(weekday('2027-01-01'), 5); // Friday
+});
 
 test('morning summary window: from 06:30, once a day', () => {
   const at = (h, m) => ({ date: '2026-12-21', minutes: h * 60 + m });

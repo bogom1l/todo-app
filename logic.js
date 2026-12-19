@@ -175,6 +175,55 @@ export function shouldNotify(task, now, lead = NOTIFY_LEAD_MIN, late = NOTIFY_LA
   return m != null && m <= lead && m >= -late;
 }
 
+// ---------- work days & official non-working days (Bulgaria) ----------
+// Labour Code art. 154: when a holiday (except Easter) falls on Sat/Sun, the next working day(s) are off.
+// The Council of Ministers can add extra days later; those are not known yet.
+export const HOLIDAYS_BG = {
+  '2026-12-24': 'Бъдни вечер',
+  '2026-12-25': 'Коледа',
+  '2026-12-26': 'Коледа (втори ден)',
+  '2026-12-28': 'компенсация за 26.12 (Коледа, събота)',
+  '2027-01-01': 'Нова година',
+  '2027-03-03': 'Ден на Освобождението',
+  '2027-04-30': 'Велики петък',
+  '2027-05-01': 'Ден на труда + Велика събота',
+  '2027-05-02': 'Великден',
+  '2027-05-03': 'Великден (втори ден)',
+  '2027-05-04': 'компенсация за 1 май (Ден на труда, събота)',
+  '2027-05-06': 'Гергьовден, Ден на храбростта',
+  '2027-05-24': 'Ден на светите Кирил и Методий, на азбуката, просветата и културата',
+  '2027-09-06': 'Ден на Съединението',
+  '2027-09-22': 'Ден на Независимостта',
+  '2027-12-24': 'Бъдни вечер',
+  '2027-12-25': 'Коледа',
+  '2027-12-26': 'Коледа (втори ден)',
+  '2027-12-27': 'компенсация за 25.12 (Коледа, събота)',
+  '2027-12-28': 'компенсация за 26.12 (Коледа, неделя)',
+};
+export const WORK_TASK = { time: '08:30', text: 'work devops [laptop, badge, food/water]' };
+export const WORK_CALENDAR_END = '2027-12-31';
+
+/**
+ * Tasks (with fixed ids, so adding twice changes nothing) for every date in [from, to]:
+ * a holiday line as the FIRST task of the day, and the work task on other Mon–Fri days.
+ */
+export function workCalendarTasks(from, to, openTasks = []) {
+  const out = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const day = openTasks.filter((t) => t.date === d);
+    const reason = HOLIDAYS_BG[d];
+    if (reason) {
+      const first = day.length ? Math.min(...day.map((t) => t.order ?? 0)) : 1000;
+      out.push({ id: `hol_${d}`, text: `Неработен (почивен) ден — ${reason}`, note: '', date: d, month: monthOf(d),
+        time: null, maybe: false, kind: 'task', order: first - 1000 });
+    } else if (weekday(d) >= 1 && weekday(d) <= 5) {
+      out.push({ id: `work_${d}`, ...WORK_TASK, note: '', date: d, month: monthOf(d), maybe: false, kind: 'task',
+        order: orderForNew(day, WORK_TASK.time) });
+    }
+  }
+  return out;
+}
+
 // ---------- morning summary ----------
 
 export const SUMMARY_FROM_MIN = 6 * 60 + 30; // 06:30 Sofia

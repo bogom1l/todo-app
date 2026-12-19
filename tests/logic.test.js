@@ -332,3 +332,14 @@ test('workdays rule: Mon–Fri, skips weekends and BG holidays', async () => {
   assert.equal(L.ruleOccursOn(r, '2026-12-28'), false); // compensation day
   assert.equal(L.ruleDatesInMonth(r, '2027-01').length, 20);
 });
+
+test('soonMinutes: yellow within 10 min before start', async () => {
+  const L = await import('../logic.js');
+  const task = { status: 'open', date: '2026-12-19', time: '18:30' };
+  const at = (h, m) => ({ date: '2026-12-19', minutes: h * 60 + m });
+  assert.equal(L.soonMinutes(task, at(18, 19)), 0);
+  assert.equal(L.soonMinutes(task, at(18, 20)), 10);
+  assert.equal(L.soonMinutes(task, at(18, 29)), 1);
+  assert.equal(L.soonMinutes(task, at(18, 30)), 1);
+  assert.equal(L.soonMinutes(task, at(18, 31)), 0);
+});

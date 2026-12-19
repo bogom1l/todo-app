@@ -188,6 +188,15 @@ export function lateMinutes(task, now) {
   const t = timeToMinutes(task.time);
   return t != null && t < now.minutes ? now.minutes - t : 0;
 }
+export const SOON_MIN = 10; // yellow when a task starts within this many minutes
+/** Minutes until a task of today starts, if it is open and starts within SOON_MIN (1..10), else 0. */
+export function soonMinutes(task, now) {
+  if (task.status !== 'open' || task.date !== now.date) return 0;
+  const t = timeToMinutes(task.time);
+  if (t == null) return 0;
+  const left = t - now.minutes;
+  return left >= 0 && left <= SOON_MIN ? Math.max(left, 1) : 0;
+}
 export function formatLate(min) {
   if (min < 60) return `late ${min} min`;
   const h = Math.floor(min / 60), m = min % 60;

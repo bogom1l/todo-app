@@ -5,7 +5,8 @@ import { zonedNow, addDays, shouldNotify, minutesUntil } from './logic.js';
 
 const dryRun = process.argv.includes('--dry-run');
 const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || 'null');
-if (!sa) { console.error('FIREBASE_SERVICE_ACCOUNT is not set'); process.exit(1); }
+// Not set up yet: exit quietly, so GitHub doesn't email a failure every 5 minutes.
+if (!sa) { console.log('FIREBASE_SERVICE_ACCOUNT secret is not set yet — nothing to do.'); process.exit(0); }
 
 admin.initializeApp({ credential: admin.credential.cert(sa) });
 const db = admin.firestore();

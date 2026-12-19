@@ -320,3 +320,15 @@ test('parseCalendarTxt: months, years, notes, rule dedupe', () => {
   assert.ok(think.note.includes('-po-malko telefon'));
   assert.equal(items.find((i) => i.text.startsWith('proleten')).month, '2027-03');
 });
+
+test('workdays rule: Mon–Fri, skips weekends and BG holidays', async () => {
+  const L = await import('../logic.js');
+  const r = L.parseRuleLine('workdays 09:00 | work');
+  assert.deepEqual([r.freq, r.time, r.text], ['workdays', '09:00', 'work']);
+  assert.equal(L.formatRule(r), 'workdays 09:00 | work');
+  assert.equal(L.ruleOccursOn(r, '2026-12-21'), true);  // Mon
+  assert.equal(L.ruleOccursOn(r, '2026-12-19'), false); // Sat
+  assert.equal(L.ruleOccursOn(r, '2026-12-24'), false); // Christmas Eve
+  assert.equal(L.ruleOccursOn(r, '2026-12-28'), false); // compensation day
+  assert.equal(L.ruleDatesInMonth(r, '2027-01').length, 20);
+});

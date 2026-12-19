@@ -52,9 +52,11 @@ async function firebaseStore() {
     async addTask(t) { const ref = await F.addDoc(col('tasks'), newTask(t)); return ref.id; },
     updateTask: (id, patch) => F.updateDoc(F.doc(db, 'tasks', id), patch),
     async updateMany(list) {
-      const b = F.writeBatch(db);
-      for (const { id, patch } of list) b.update(F.doc(db, 'tasks', id), patch);
-      await b.commit();
+      for (let i = 0; i < list.length; i += 400) { // a batch holds at most 500 writes
+        const b = F.writeBatch(db);
+        for (const { id, patch } of list.slice(i, i + 400)) b.update(F.doc(db, 'tasks', id), patch);
+        await b.commit();
+      }
     },
     async addTasks(list) {
       for (let i = 0; i < list.length; i += 400) {
@@ -84,6 +86,8 @@ async function firebaseStore() {
       return snapList(await F.getDocs(q));
     },
     async addRule(r) { await F.addDoc(col('rules'), { ...r, createdAt: Date.now() }); },
+    /** Rule with a fixed id: safe when two devices do it at the same time. */
+    async setRule(id, r) { await F.setDoc(F.doc(db, 'rules', id), { ...r, createdAt: Date.now() }); },
     deleteRule: (id) => F.deleteDoc(F.doc(db, 'rules', id)),
 
     /** All tasks (any status) dated on/after `date`, from the server. */
@@ -98,6 +102,8 @@ async function firebaseStore() {
         await b.commit();
       }
     },
+    /** When the notifier last ran (any run). */
+    async lastCheck() { return (await F.getDocFromServer(F.doc(db, 'meta', 'lastCheck'))).data()?.at || null; },
     /** What the notifier wrote about its last run and last sent notification. */
     async runStatus() {
       const get = (id) => F.getDocFromServer(F.doc(db, 'meta', id)).then((s) => s.data() || null);
@@ -190,11 +196,13 @@ function demoStore() {
         .sort((a, b) => b.doneAt - a.doneAt).slice(0, limit);
     },
     async addRule(r) { data.rules[uid()] = { ...r, createdAt: Date.now() }; save(); },
+    async setRule(id, r) { data.rules[id] = { ...r, createdAt: Date.now() }; save(); },
     async deleteRule(id) { delete data.rules[id]; save(); },
     async tasksFrom(date) {
       return Object.entries(data.tasks).map(([id, t]) => ({ id, ...t })).filter((t) => t.date && t.date >= date);
     },
     async putTasks(list) { for (const { id, ...t } of list) data.tasks[id] = newTask(t); save(); },
+    async lastCheck() { return Date.now() - 4 * 60000; },
     async runStatus() {
       // demo: pretend the last checks were a bit late, to show the line
       const at = Date.now() - 4 * 60000;

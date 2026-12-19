@@ -58,9 +58,13 @@ export function normTime(h, m) {
 }
 
 // ---------- recurring rules ----------
-// rule: { id, text, note, freq: 'monthly'|'yearly', day, month (1-12, yearly only), time, maybe }
+// rule: { id, text, note, freq: 'monthly'|'yearly'|'workdays', day, month (1-12, yearly only), time, maybe }
+// workdays = Mon–Fri except official Bulgarian non-working days (HOLIDAYS_BG)
+
+export const isWorkday = (dateStr) => weekday(dateStr) >= 1 && weekday(dateStr) <= 5 && !HOLIDAYS_BG[dateStr];
 
 export function ruleOccursOn(rule, dateStr) {
+  if (rule.freq === 'workdays') return isWorkday(dateStr);
   const [y, m, d] = dateStr.split('-').map(Number);
   if (rule.freq === 'yearly' && m !== Number(rule.month)) return false;
   // day 31 in a 30-day month -> last day of that month
@@ -93,8 +97,14 @@ export function ruleDatesInMonth(rule, ym) {
   return dates.filter((d) => ruleOccursOn(rule, d));
 }
 
-/** "monthly 25 | Phone Bill", "yearly 07.03 ? 09:00 | Ivan birthday" */
+/** "monthly 25 | Phone Bill", "yearly 07.03 ? 09:00 | Ivan birthday", "workdays 09:00 | work" */
 export function parseRuleLine(line) {
+  const w = /^\s*workdays\s*(\?)?\s*(?:(\d{1,2}):(\d{2}))?\s*\|\s*(.+?)\s*$/i.exec(line);
+  if (w) {
+    const time = w[2] ? normTime(w[2], w[3]) : null;
+    if (w[2] && !time) return null;
+    return { freq: 'workdays', day: null, month: null, maybe: !!w[1], time, text: w[4], note: '' };
+  }
   const m = /^\s*(monthly|yearly)\s+(\d{1,2})(?:\.(\d{1,2}))?\s*(\?)?\s*(?:(\d{1,2}):(\d{2}))?\s*\|\s*(.+?)\s*$/i.exec(line);
   if (!m) return null;
   const freq = m[1].toLowerCase();
@@ -110,6 +120,7 @@ export function parseRules(text) {
   return text.split(/\r?\n/).map(parseRuleLine).filter(Boolean);
 }
 export function formatRule(r) {
+  if (r.freq === 'workdays') return `workdays${r.maybe ? ' ?' : ''}${r.time ? ' ' + r.time : ''} | ${r.text}`;
   const when = r.freq === 'yearly' ? `${pad(r.day)}.${pad(r.month)}` : String(r.day);
   return `${r.freq} ${when}${r.maybe ? ' ?' : ''}${r.time ? ' ' + r.time : ''} | ${r.text}`;
 }

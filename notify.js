@@ -3,7 +3,7 @@
 //  - one morning summary of today's tasks, from 06:30 Sofia time (once a day)
 // Needs env FIREBASE_SERVICE_ACCOUNT (the service-account JSON). `--dry-run` only prints.
 import admin from 'firebase-admin';
-import { zonedNow, addDays, shouldNotify, minutesUntil, inSummaryWindow, shouldSendSummary, buildSummary, nextRunStats } from './logic.js';
+import { zonedNow, addDays, ruleInstances, orderForNew, shouldNotify, minutesUntil, inSummaryWindow, shouldSendSummary, buildSummary, nextRunStats } from './logic.js';
 
 const dryRun = process.argv.includes('--dry-run');
 const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || 'null');
@@ -23,6 +23,9 @@ if (!dryRun && process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch') {
   await runRef.set(stats);
   console.log(`gap since previous check: ${stats.gapMin ?? '—'} min (late ${stats.lateMin ?? '—'})`);
 }
+
+// any run, manual ones too: shown at the top of the app, next to the settings button
+if (!dryRun) await db.collection('meta').doc('lastCheck').set({ at: Date.now(), event: process.env.GITHUB_EVENT_NAME || 'local' });
 
 let tokens = null;
 /** Returns how many devices got it. 0 = nothing delivered, so the caller must NOT mark it as sent. */
@@ -64,8 +67,25 @@ if (inSummaryWindow(now)) {
   }
 }
 
+// ---- recurring items (work, bills…) for today and tomorrow, even if the app wasn't opened.
+// create() never overwrites: a copy that was deleted or done stays that way.
+const days = [now.date, addDays(now.date, 1)];
+const rules = (await db.collection('rules').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+let snap = await db.collection('tasks').where('date', 'in', days).get();
+const existing = new Set(snap.docs.map((d) => d.id));
+let created = 0;
+for (const inst of ruleInstances(rules, days).filter((i) => !existing.has(i.id))) {
+  if (dryRun) { console.log('would create', inst.id); continue; }
+  const { id, ...t } = inst;
+  t.order = orderForNew(snap.docs.map((d) => d.data()).filter((x) => x.date === t.date && x.status === 'open'), t.time);
+  try {
+    await db.collection('tasks').doc(id).create({ ...t, note: t.note || '', createdAt: Date.now(), doneAt: null, deletedAt: null, notified: false });
+    created++;
+  } catch { /* already there */ }
+}
+if (created) { console.log(`created ${created} recurring item(s)`); snap = await db.collection('tasks').where('date', 'in', days).get(); }
+
 // ---- 30 min before timed tasks
-const snap = await db.collection('tasks').where('date', 'in', [now.date, addDays(now.date, 1)]).get();
 const due = snap.docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data() })).filter((t) => shouldNotify(t, now));
 console.log(`${snap.size} task(s) today/tomorrow, ${due.length} due`);
 for (const t of due) {

@@ -138,16 +138,20 @@ function renderMonths() {
     const ym = L.addMonths(first, i);
     const undated = L.sortTasks(state.open.filter((t) => !t.date && t.month === ym));
     // days inside the Days window are already shown there
-    const dated = state.open.filter((t) => t.date && t.date > lastWindow && L.monthOf(t.date) === ym);
+    const workRules = new Set(state.rules.filter((r) => r.freq === 'workdays').map((r) => r.id));
+    const dated = state.open.filter((t) => t.date && t.date > lastWindow && L.monthOf(t.date) === ym && !workRules.has(t.ruleId));
     const virtual = [];
+    const everyWorkday = state.rules.filter((r) => r.freq === 'workdays' && L.ruleDatesInMonth(r, ym).length)
+      .map((r) => taskHtml({ ...r, id: '', text: `Workdays · ${r.text}`, ruleId: r.id }, { virtual: true })).join('');
     for (const r of state.rules) {
+      if (r.freq === 'workdays') continue;
       for (const d of L.ruleDatesInMonth(r, ym)) if (d > lastWindow) virtual.push({ ...r, id: '', date: d, ruleId: r.id });
     }
     const datedAll = [...dated.map((t) => ({ t, v: false })), ...virtual.map((t) => ({ t, v: true }))]
       .sort((a, b) => a.t.date.localeCompare(b.t.date) || (a.t.time || '').localeCompare(b.t.time || ''));
     html += `<section class="day ${i === 0 ? 'today' : ''}">
       <h2 data-target="m:${ym}"><span>${fmtMonth(ym)}</span></h2>
-      <ul class="list">${undated.map((t) => taskHtml(t)).join('')}${
+      <ul class="list">${everyWorkday}${undated.map((t) => taskHtml(t)).join('')}${
         datedAll.map(({ t, v }) => taskHtml(t, { showDate: true, virtual: v })).join('')}</ul></section>`;
   }
   const later = state.open.filter((t) => (t.date ? L.monthOf(t.date) : t.month) > L.addMonths(first, 11));
@@ -479,6 +483,21 @@ async function doImport() {
   $('#s-import-preview').classList.add('hidden');
 }
 
+// Top bar, left of the settings button: when GitHub last checked for notifications.
+async function showLastCheck() {
+  const el = $('#last-check');
+  if (!el || document.hidden) return;
+  try {
+    const at = await store.lastCheck();
+    if (!at) { el.textContent = 'no checks yet'; el.classList.add('stale'); return; }
+    const d = new Date(at);
+    const ago = Math.round((Date.now() - at) / 60000);
+    el.textContent = `checked ${L.pad(d.getHours())}:${L.pad(d.getMinutes())}`;
+    el.title = `GitHub last checked for notifications ${ago} min ago`;
+    el.classList.toggle('stale', ago > 20); // red: the schedule is late or stopped
+  } catch { /* offline: keep the last text */ }
+}
+
 async function showRunStatus() {
   const el = $('#s-runs');
   el.textContent = 'Last check: loading…';
@@ -491,24 +510,6 @@ async function showRunStatus() {
   } catch {
     el.textContent = 'Last check: unknown (needs internet).';
   }
-}
-
-async function addWorkCalendar() {
-  const status = $('#s-workcal-status');
-  const btn = $('#s-workcal');
-  btn.disabled = true;
-  status.textContent = 'Checking…';
-  try {
-    // every task from today on (open, done and deleted), straight from the server
-    const all = await store.tasksFrom(state.today);
-    const { add, restore, skipped } = L.planWorkCalendar(state.today, L.WORK_CALENDAR_END, all);
-    if (add.length || restore.length) await store.putTasks([...add, ...restore]);
-    status.textContent = !add.length && !restore.length
-      ? `Nothing missing: all ${skipped} days already have it.`
-      : `Added ${add.length}, brought back ${restore.length} deleted · ${skipped} days already had it open.`;
-  } catch (err) {
-    status.textContent = `Stopped (needs internet): ${err.message || err}. Press again to continue.`;
-  } finally { btn.disabled = false; }
 }
 
 function download(name, text, type) {
@@ -594,7 +595,29 @@ function toast(msg, label, fn) {
 
 // ---------------------------------------------------------------- rules -> task instances
 
+// One-time switch from the old separate "work" tasks (one per day, until 2027) to a single
+// "workdays" rule. Runs only while such old open tasks exist from today on, so it never repeats.
+let migratingWork = false;
+async function migrateWorkDays() {
+  const old = state.open.filter((t) => !t.ruleId && t.date >= state.today
+    && t.text === L.WORK_TASK.text && t.time === L.WORK_TASK.time);
+  if (migratingWork || !old.length) return;
+  migratingWork = true;
+  try {
+    if (!state.rules.some((r) => r.freq === 'workdays')) {
+      await store.setRule('workdays', { freq: 'workdays', day: null, month: null, maybe: false,
+        time: L.WORK_TASK.time, text: L.WORK_TASK.text, note: '' });
+    }
+    const at = Date.now();
+    await store.updateMany(old.map((t) => ({ id: t.id, patch: { status: 'deleted', deletedAt: at } })));
+    toast(`Work is now one rule (Settings → Recurring) · ${old.length} old copies removed`);
+  } catch (err) {
+    console.warn('workdays migration failed, will retry:', err);
+  } finally { migratingWork = false; }
+}
+
 async function syncInstances() {
+  migrateWorkDays();
   const openIds = new Set(state.open.map((t) => t.id));
   const todo = L.ruleInstances(state.rules, windowDates())
     .filter((i) => !openIds.has(i.id) && !state.checked.has(i.id));
@@ -674,7 +697,6 @@ function wire() {
   $('#s-import-kind').addEventListener('change', () => { importPreview = null; $('#s-import').disabled = true; });
   $('#s-import').addEventListener('click', doImport);
   $('#s-signout').addEventListener('click', () => store.signOut());
-  $('#s-workcal').addEventListener('click', addWorkCalendar);
   $('#s-backup-json').addEventListener('click', () => backup('json'));
   $('#s-backup-txt').addEventListener('click', () => backup('txt'));
   $('#s-restore').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });
@@ -688,6 +710,8 @@ function wire() {
 
   setInterval(checkNewDay, 60_000);
   setInterval(markLate, 4 * 60_000); // every 4 minutes (plus right away when the app is opened)
+  setInterval(showLastCheck, 4 * 60_000);
+  document.addEventListener('visibilitychange', showLastCheck);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); markLate(); } });
 }
 
@@ -728,6 +752,7 @@ async function main() {
       navigator.serviceWorker.ready.then((reg) => store.enableNotifications(reg, false))
         .catch((err) => console.warn('push setup failed:', err));
     }
+    showLastCheck();
     let gotOpen = false, gotRules = false;
     unsub.push(store.watchOpen((list) => {
       state.open = list; gotOpen = true;

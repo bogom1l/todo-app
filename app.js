@@ -56,12 +56,15 @@ function renderDays() {
       <h2 data-target="${d}"><span>${lbl ? `${lbl} · ` : ''}${fmtDay(d)}</span>${extra === 'overdue' ? '<span class="sub">not done</span>' : ''}</h2>
       <ul class="list" data-date="${d}">${list.map((t) => taskHtml(t)).join('')}</ul></section>`;
   };
-  $('#view').innerHTML = overdue.map((d) => section(d, 'overdue')).join('') +
+  const overdueCount = overdue.reduce((n, d) => n + byDate.get(d).length, 0);
+  const bar = overdueCount ? `<div class="overdue-bar"><span>${overdueCount} not done from earlier days</span>
+    <button class="btn" id="move-overdue">Move all to today</button></div>` : '';
+  $('#view').innerHTML = bar + overdue.map((d) => section(d, 'overdue')).join('') +
     windowDates().map((d) => section(d, d === state.today ? 'today' : '')).join('');
 
   if (window.Sortable) {
     document.querySelectorAll('#view ul.list').forEach((ul) => sortables.push(new Sortable(ul, {
-      group: 'days', animation: 120, delay: 200, delayOnTouchOnly: true, ghostClass: 'sortable-ghost',
+      group: 'days', animation: 120, delay: 250, delayOnTouchOnly: true, touchStartThreshold: 6, ghostClass: 'sortable-ghost',
       filter: '.check', preventOnFilter: false, onEnd: onDrop,
     })));
   }
@@ -197,6 +200,73 @@ async function complete(id, li) {
   toast('Done', 'Undo', async () => { await store.updateTask(id, { status: 'open', doneAt: null }); state.historyLoaded = false; });
 }
 
+/** Push a task one day later (a task in the past goes to tomorrow). */
+async function postpone(id) {
+  const t = findTask(id);
+  if (!t) return;
+  const base = t.date && t.date > state.today ? t.date : state.today;
+  const date = L.addDays(base, 1);
+  const before = { date: t.date, month: t.month, order: t.order, notified: !!t.notified };
+  const order = L.orderForNew(state.open.filter((x) => x.date === date), t.time);
+  await store.updateTask(id, { date, month: L.monthOf(date), order, notified: false });
+  toast(`Moved to ${dayLabel(date) || fmtDay(date)}`, 'Undo', () => store.updateTask(id, before));
+}
+
+async function moveOverdueToToday() {
+  const overdue = state.open.filter((t) => t.date && t.date < state.today)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.order ?? 0) - (b.order ?? 0));
+  if (!overdue.length) return;
+  const todayList = state.open.filter((t) => t.date === state.today);
+  const updates = [], undo = [];
+  for (const t of overdue) {
+    const order = L.orderForNew(todayList, t.time);
+    todayList.push({ ...t, order });
+    updates.push({ id: t.id, patch: { date: state.today, month: L.monthOf(state.today), order, notified: false } });
+    undo.push({ id: t.id, patch: { date: t.date, month: t.month, order: t.order ?? 0, notified: !!t.notified } });
+  }
+  await store.updateMany(updates);
+  toast(`Moved ${overdue.length} to today`, 'Undo', () => store.updateMany(undo));
+}
+
+// Touch swipe on a task in Days: right = done, left = one day later.
+const SWIPE_PX = 80;
+let swipeJustHappened = null; // the li that was just swiped: swallow its click
+function wireSwipe() {
+  const view = $('#view');
+  let s = null;
+  const reset = (li) => { li.style.transform = ''; li.classList.remove('swiping', 'armed'); delete li.dataset.swipe; };
+  view.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || state.view !== 'days') return;
+    const li = e.target.closest('li.task');
+    if (li?.dataset.id) s = { li, x: e.clientX, y: e.clientY, dx: 0, horizontal: false };
+  });
+  view.addEventListener('pointermove', (e) => {
+    if (!s) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.horizontal) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { s = null; return; }  // vertical scroll
+      if (Math.abs(dx) < 12) return;
+      s.horizontal = true; s.li.classList.add('swiping');
+    }
+    s.dx = dx;
+    s.li.style.transform = `translateX(${dx}px)`;
+    s.li.dataset.swipe = dx > 0 ? 'done' : 'later';
+    s.li.classList.toggle('armed', Math.abs(dx) > SWIPE_PX);
+  });
+  const end = () => {
+    if (!s) return;
+    const { li, dx, horizontal } = s;
+    s = null;
+    if (!horizontal) return;
+    swipeJustHappened = li; setTimeout(() => { swipeJustHappened = null; }, 350);
+    reset(li);
+    if (dx > SWIPE_PX) complete(li.dataset.id, li);
+    else if (dx < -SWIPE_PX) postpone(li.dataset.id);
+  };
+  view.addEventListener('pointerup', end);
+  view.addEventListener('pointercancel', () => { if (s) { reset(s.li); s = null; } });
+}
+
 function findTask(id) {
   return state.open.find((t) => t.id === id) || state.history.find((t) => t.id === id);
 }
@@ -298,6 +368,46 @@ async function doImport() {
   $('#s-import-preview').classList.add('hidden');
 }
 
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+async function backup(kind) {
+  const status = $('#s-backup-status');
+  status.textContent = 'Preparing…';
+  try {
+    const data = await store.exportAll();
+    const stamp = L.ymd(new Date());
+    if (kind === 'json') {
+      download(`today-backup-${stamp}.json`,
+        JSON.stringify({ app: 'today', version: 1, exportedAt: new Date().toISOString(), ...data }, null, 1), 'application/json');
+    } else {
+      download(`today-backup-${stamp}.txt`, L.backupToText(data.tasks, data.rules), 'text/plain;charset=utf-8');
+    }
+    status.textContent = `Saved: ${data.tasks.length} tasks, ${data.rules.length} recurring.`;
+  } catch (err) {
+    status.textContent = `Backup failed (needs internet): ${err.message || err}`;
+  }
+}
+
+async function restore(file) {
+  const status = $('#s-backup-status');
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.app !== 'today' || !Array.isArray(data.tasks)) throw new Error('This is not a Today backup file.');
+    if (!confirm(`Restore ${data.tasks.length} tasks and ${data.rules?.length || 0} recurring items? Tasks with the same id are overwritten; nothing is deleted.`)) return;
+    status.textContent = 'Restoring…';
+    await store.restore(data);
+    state.historyLoaded = false;
+    status.textContent = 'Restored.';
+  } catch (err) {
+    status.textContent = `Restore failed: ${err.message || err}`;
+  }
+}
+
 async function enableNotifications() {
   const status = $('#s-notify-status');
   status.textContent = 'Working…';
@@ -367,7 +477,10 @@ function wire() {
   $('#add').addEventListener('submit', quickAdd);
   $('#search').addEventListener('input', () => { clearTimeout(wire.t); wire.t = setTimeout(renderHistory, 200); });
 
+  wireSwipe();
   $('#view').addEventListener('click', (e) => {
+    if (swipeJustHappened && swipeJustHappened.contains(e.target)) return;
+    if (e.target.id === 'move-overdue') { moveOverdueToToday(); return; }
     const h = e.target.closest('h2[data-target]');
     if (h) { $('#add-target').value = h.dataset.target; $('#add-text').focus(); return; }
     if (e.target.id === 'older') { loadOlder(); return; }
@@ -408,6 +521,9 @@ function wire() {
   $('#s-import-kind').addEventListener('change', () => { importPreview = null; $('#s-import').disabled = true; });
   $('#s-import').addEventListener('click', doImport);
   $('#s-signout').addEventListener('click', () => store.signOut());
+  $('#s-backup-json').addEventListener('click', () => backup('json'));
+  $('#s-backup-txt').addEventListener('click', () => backup('txt'));
+  $('#s-restore').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });
 
   $('#login-btn').addEventListener('click', async () => {
     $('#login-err').textContent = '';

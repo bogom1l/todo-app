@@ -53,6 +53,12 @@
   li.task { display: flex; gap: 10px; align-items: flex-start; padding: 6px 2px; border-radius: 6px; transition: opacity .15s; }
   li.task:hover { background: var(--surface); }
   li.task.leaving { opacity: 0; }
+  li.task { touch-action: pan-y; transition: opacity .15s, transform .15s, background-color .15s; }
+  li.task.swiping { transition: background-color .15s; }
+  li.task.armed[data-swipe=done] { background: rgba(122, 200, 140, .16); }
+  li.task.armed[data-swipe=later] { background: rgba(122, 162, 247, .16); }
+  .overdue-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px;
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--red); font-size: 13px; }
   .check { flex: none; width: 18px; height: 18px; margin-top: 2px; border: 1.5px solid var(--faint); border-radius: 50%; }
   .check:hover { border-color: var(--accent); }
   .done .check { background: var(--faint); border-color: var(--faint); }
@@ -160,7 +166,7 @@
 
 <dialog id="settings">
   <h3>Notifications</h3>
-  <p class="small muted" style="margin-top:0">Silent notification 30 min before every task that has a time.</p>
+  <p class="small muted" style="margin-top:0">Silent notification 30 min before every task that has a time, and a summary of the day at 06:30.</p>
   <div class="row">
     <button class="btn" id="s-notify">Enable on this device</button>
     <button class="btn" id="s-test">Test notification</button>
@@ -187,6 +193,15 @@
   </div>
   <textarea id="s-import-text" rows="5" style="margin-top:8px" placeholder="Paste the text here"></textarea>
   <pre class="preview hidden" id="s-import-preview"></pre>
+
+  <h3>Backup</h3>
+  <p class="small muted" style="margin-top:0">Everything: open, done, deleted and recurring. Keep a copy somewhere safe now and then.</p>
+  <div class="row">
+    <button class="btn" id="s-backup-json">Download backup (.json)</button>
+    <button class="btn" id="s-backup-txt">Readable copy (.txt)</button>
+    <label class="btn" style="cursor:pointer">Restore from .json<input id="s-restore" type="file" accept=".json,application/json" hidden></label>
+  </div>
+  <div class="small muted" id="s-backup-status" style="margin-top:6px"></div>
 
   <h3>Account</h3>
   <div class="row"><span class="muted small" id="s-user"></span><span class="spacer"></span><button class="btn" id="s-signout">Sign out</button></div>

@@ -3,7 +3,45 @@ import assert from 'node:assert/strict';
 import {
   addDays, ruleOccursOn, ruleInstances, parseRuleLine, parseRules, formatRule, parseTaskText,
   orderForNew, minutesUntil, shouldNotify, parseTodayTxt, parseCalendarTxt, zonedNow, addMonths,
+  shouldSendSummary, buildSummary, backupToText,
 } from '../logic.js';
+
+test('morning summary window: from 06:30, once a day', () => {
+  const at = (h, m) => ({ date: '2026-12-21', minutes: h * 60 + m });
+  assert.ok(!shouldSendSummary(at(6, 29), null));
+  assert.ok(shouldSendSummary(at(6, 30), null));
+  assert.ok(shouldSendSummary(at(6, 47), '2026-12-20'));   // late cron still sends
+  assert.ok(!shouldSendSummary(at(6, 47), '2026-12-21'));  // already sent today
+  assert.ok(!shouldSendSummary(at(9, 0), null));
+});
+
+test('buildSummary lists today in order and counts overdue', () => {
+  const open = [
+    { status: 'open', date: '2026-12-21', order: 2000, text: 'belejki' },
+    { status: 'open', date: '2026-12-21', order: 1000, time: '08:00', text: 'rabota' },
+    { status: 'open', date: '2026-12-19', order: 1000, text: 'old' },
+    { status: 'open', date: '2026-12-22', order: 1000, text: 'tomorrow' },
+    { status: 'open', date: null, month: '2026-12', text: 'month item' },
+  ];
+  const s = buildSummary(open, '2026-12-21');
+  assert.equal(s.title, 'Today · 2 tasks · 1 overdue');
+  assert.equal(s.body, '08:00 rabota\nbelejki');
+  assert.equal(buildSummary([], '2026-12-21'), null);
+  const many = Array.from({ length: 10 }, (_, i) => ({ status: 'open', date: 'd', order: i, text: `t${i}` }));
+  assert.ok(buildSummary(many, 'd', 8).body.endsWith('+2 more'));
+});
+
+test('backupToText has open, done and rules', () => {
+  const txt = backupToText([
+    { status: 'open', date: '2026-12-21', order: 1, text: 'a', note: 'n1' },
+    { status: 'done', date: '2026-12-19', doneAt: new Date(2026, 11, 19, 15, 5).getTime(), text: 'b' },
+    { status: 'deleted', date: '2026-12-19', text: 'gone' },
+  ], [{ freq: 'monthly', day: 25, text: 'Bill' }], new Date(2026, 11, 21));
+  assert.ok(txt.includes('monthly 25 | Bill'));
+  assert.ok(txt.includes('  ○ a\n      n1'));
+  assert.ok(txt.includes('2026-12-19\n  ✓ 15:05 b'));
+  assert.ok(!txt.includes('gone'));
+});
 
 test('addDays / addMonths cross boundaries', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');

@@ -13,6 +13,11 @@ let store, swReg = null, sortables = [];
 // ---------------------------------------------------------------- formatting
 
 const fmtDay = (d) => L.parseYmd(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+// Days headers: "Monday - 04 January"
+const fmtDayLong = (d) => {
+  const x = L.parseYmd(d);
+  return `${x.toLocaleDateString('en-GB', { weekday: 'long' })} - ${L.pad(x.getDate())} ${x.toLocaleDateString('en-GB', { month: 'long' })}`;
+};
 const fmtMonth = (ym) => L.parseYmd(`${ym}-01`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 // Days shown: today + 21, plus 21 more per "Show 21 more days" press, never past the calendar end.
 const LAST_DAY = L.WORK_CALENDAR_END;
@@ -64,8 +69,10 @@ function renderDays() {
   const section = (d, extra) => {
     const list = L.sortTasks(byDate.get(d) || []);
     const lbl = dayLabel(d);
-    return `<section class="day ${extra}" data-date="${d}">
-      <h2 data-target="${d}"><span>${lbl ? `${lbl} · ` : ''}${fmtDay(d)}</span>${extra === 'overdue' ? '<span class="sub">not done</span>' : ''}</h2>
+    // weekends and official holidays in green (missed days stay red)
+    const off = extra !== 'overdue' && ([0, 6].includes(L.weekday(d)) || L.HOLIDAYS_BG[d]) ? ' off' : '';
+    return `<section class="day ${extra}${off}" data-date="${d}">
+      <h2 data-target="${d}"><span>${lbl ? `${lbl} · ` : ''}${fmtDayLong(d)}</span>${extra === 'overdue' ? '<span class="sub">not done</span>' : ''}</h2>
       <ul class="list" data-date="${d}">${list.map((t) => taskHtml(t)).join('')}</ul></section>`;
   };
   const overdueCount = overdue.reduce((n, d) => n + byDate.get(d).length, 0);

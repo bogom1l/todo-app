@@ -200,14 +200,60 @@ async function loadOlder(rerender = true) {
 
 // ---------------------------------------------------------------- add bar
 
+// The "Add to" target: 'YYYY-MM-DD' (a day) or 'm:YYYY-MM' (a month, no day). Picked from a calendar.
+function targetLabel(v) {
+  if (v.startsWith('m:')) return `${fmtMonth(v.slice(2))} (no day)`;
+  return dayLabel(v) ? `${dayLabel(v)} · ${fmtDay(v)}` : `${fmtDay(v)}${v.slice(0, 4) !== state.today.slice(0, 4) ? ' ' + v.slice(0, 4) : ''}`;
+}
+function setTarget(v) {
+  $('#add-target').value = v;
+  $('#add-target-label').textContent = targetLabel(v);
+}
 function fillTargets() {
-  const sel = $('#add-target');
-  const keep = sel.value;
-  const days = baseDates().map((d) => `<option value="${d}">${dayLabel(d) || fmtDay(d)}</option>`);
-  const months = Array.from({ length: 12 }, (_, i) => L.addMonths(L.monthOf(state.today), i))
-    .map((ym) => `<option value="m:${ym}">${fmtMonth(ym)} (no day)</option>`);
-  sel.innerHTML = `<optgroup label="Day">${days.join('')}</optgroup><optgroup label="Month">${months.join('')}</optgroup>`;
-  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : state.today;
+  // keep the chosen target unless it is now in the past (e.g. after midnight)
+  const v = $('#add-target').value;
+  const ok = v && (v.startsWith('m:') ? v.slice(2) >= L.monthOf(state.today) : v >= state.today) && v.replace('m:', '') <= LAST_DAY;
+  setTarget(ok ? v : state.today);
+}
+
+// ---- calendar picker
+const isOffDay = (d) => [0, 6].includes(L.weekday(d)) || !!L.HOLIDAYS_BG[d];
+let calMonth = null;
+function openCalendar() {
+  const v = $('#add-target').value || state.today;
+  calMonth = v.startsWith('m:') ? v.slice(2) : L.monthOf(v);
+  renderCalendar();
+  $('#cal').showModal();
+}
+function renderCalendar() {
+  const ym = calMonth;
+  const sel = $('#add-target').value;
+  const [y, m] = ym.split('-').map(Number);
+  const first = `${ym}-01`;
+  const lead = (L.weekday(first) + 6) % 7; // Monday-first grid
+  const withTasks = new Set(state.open.filter((t) => t.date && t.date.startsWith(ym)).map((t) => t.date));
+  let html = '<span></span>'.repeat(lead);
+  for (let day = 1; day <= L.daysInMonth(y, m); day++) {
+    const d = `${ym}-${L.pad(day)}`;
+    const cls = ['cal-day', isOffDay(d) && 'off', d === state.today && 'today', d === sel && 'sel', withTasks.has(d) && 'has']
+      .filter(Boolean).join(' ');
+    const off = d < state.today || d > LAST_DAY;
+    const title = L.HOLIDAYS_BG[d] || (isOffDay(d) ? 'Weekend' : '');
+    html += `<button type="button" class="${cls}" data-day="${d}" ${off ? 'disabled' : ''} title="${esc(title)}">${day}</button>`;
+  }
+  $('#cal-grid').innerHTML = html;
+  $('#cal-title').textContent = fmtMonth(ym);
+  $('#cal-prev').disabled = ym <= L.monthOf(state.today);
+  $('#cal-next').disabled = ym >= L.monthOf(LAST_DAY);
+  const hol = Object.entries(L.HOLIDAYS_BG).filter(([d]) => d.startsWith(ym));
+  $('#cal-holidays').textContent = hol.map(([d, r]) => `${Number(d.slice(8))} · ${r}`).join('\n');
+  $('#cal-holidays').style.whiteSpace = 'pre-line';
+  $('#cal-month').classList.toggle('primary', sel === `m:${ym}`);
+}
+function pickTarget(v) {
+  setTarget(v);
+  $('#cal').close();
+  $('#add-text').focus();
 }
 
 async function quickAdd(e) {
@@ -573,6 +619,14 @@ function wire() {
     state.view = b.dataset.view; render(); window.scrollTo(0, 0);
   }));
   $('#add').addEventListener('submit', quickAdd);
+  $('#add-target-btn').addEventListener('click', openCalendar);
+  $('#cal-prev').addEventListener('click', () => { calMonth = L.addMonths(calMonth, -1); renderCalendar(); });
+  $('#cal-next').addEventListener('click', () => { calMonth = L.addMonths(calMonth, 1); renderCalendar(); });
+  $('#cal-grid').addEventListener('click', (e) => { const b = e.target.closest('[data-day]'); if (b && !b.disabled) pickTarget(b.dataset.day); });
+  $('#cal-month').addEventListener('click', () => pickTarget(`m:${calMonth}`));
+  $('#cal-today').addEventListener('click', () => pickTarget(state.today));
+  $('#cal-close').addEventListener('click', () => $('#cal').close());
+  $('#cal').addEventListener('click', (e) => { if (e.target.id === 'cal') $('#cal').close(); }); // tap outside
   $('#search').addEventListener('input', () => { clearTimeout(wire.t); wire.t = setTimeout(renderHistory, 200); });
 
   wireSwipe();
@@ -581,7 +635,7 @@ function wire() {
     if (e.target.id === 'move-overdue') { moveOverdueToToday(); return; }
     if (e.target.id === 'more-days') { showMoreDays(); return; }
     const h = e.target.closest('h2[data-target]');
-    if (h) { $('#add-target').value = h.dataset.target; $('#add-text').focus(); return; }
+    if (h) { setTarget(h.dataset.target); $('#add-text').focus(); return; }
     if (e.target.id === 'older') { loadOlder(); return; }
     const li = e.target.closest('li.task');
     if (!li || !li.dataset.id) return;

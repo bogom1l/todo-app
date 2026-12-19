@@ -103,6 +103,30 @@
   pre.preview { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-size: 12px;
     max-height: 200px; overflow: auto; white-space: pre-wrap; }
 
+  .target-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 46%; white-space: nowrap; overflow: hidden;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; color: var(--text); }
+  .target-btn:hover { border-color: var(--faint); }
+  .target-btn svg { flex: none; color: var(--muted); }
+  #add-target-label { overflow: hidden; text-overflow: ellipsis; }
+
+  dialog#cal { width: min(380px, 94vw); padding: 14px; }
+  .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .cal-head .icon-btn { font-size: 22px; }
+  .cal-head .icon-btn:disabled { opacity: .25; cursor: default; }
+  #cal-title { font-weight: 600; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .cal-dow span { text-align: center; font-size: 11px; color: var(--muted); padding: 2px 0; }
+  .cal-day { height: 40px; border-radius: 8px; border: 1px solid transparent; font-variant-numeric: tabular-nums; }
+  .cal-day:not(:disabled):hover { border-color: var(--faint); }
+  .cal-day.off { background: rgba(122, 200, 140, .18); color: #8fdca0; }
+  .cal-day.today { border-color: var(--accent); }
+  .cal-day.sel { background: var(--accent); color: #0f1115; font-weight: 600; }
+  .cal-day:disabled { opacity: .25; cursor: default; }
+  .cal-day.has::after { content: ""; display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor;
+    margin: 1px auto 0; opacity: .7; }
+  .cal-holidays { color: #8fdca0; margin-top: 8px; min-height: 1em; }
+  .cal-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: rgba(122, 200, 140, .45); vertical-align: -1px; }
+
   #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px;
     display: none; gap: 14px; align-items: center; z-index: 20; }
@@ -140,7 +164,11 @@
   <main class="wrap">
     <form id="add" class="add" autocomplete="off">
       <input id="add-text" type="text" placeholder="Add… (18:00 call grandma, ?maybe, 10.03 date, think:)" enterkeyhint="done">
-      <select id="add-target" aria-label="Add to"></select>
+      <input type="hidden" id="add-target">
+      <button type="button" class="target-btn" id="add-target-btn" aria-label="Choose day">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+        <span id="add-target-label">Today</span>
+      </button>
     </form>
     <div id="search-bar" class="add hidden">
       <input id="search" type="search" placeholder="Search history…">
@@ -226,6 +254,24 @@
   <h3>Account</h3>
   <div class="row"><span class="muted small" id="s-user"></span><span class="spacer"></span><button class="btn" id="s-signout">Sign out</button></div>
   <div class="row" style="margin-top:16px"><span class="spacer"></span><button class="btn" id="s-close">Close</button></div>
+</dialog>
+
+<dialog id="cal" aria-label="Choose a day">
+  <div class="cal-head">
+    <button type="button" class="icon-btn" id="cal-prev" aria-label="Previous month">‹</button>
+    <span id="cal-title"></span>
+    <button type="button" class="icon-btn" id="cal-next" aria-label="Next month">›</button>
+  </div>
+  <div class="cal-grid cal-dow"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+  <div class="cal-grid" id="cal-grid"></div>
+  <div class="small cal-holidays" id="cal-holidays"></div>
+  <div class="row" style="margin-top:12px">
+    <button type="button" class="btn" id="cal-month">Whole month</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn" id="cal-today">Today</button>
+    <button type="button" class="btn" id="cal-close">Close</button>
+  </div>
+  <div class="small muted" style="margin-top:8px"><span class="cal-key"></span> non-working day (weekend or official holiday)</div>
 </dialog>
 
 <div id="toast"><span id="toast-msg"></span><button id="toast-btn"></button></div>

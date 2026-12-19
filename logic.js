@@ -228,19 +228,25 @@ export function workCalendarTasks(from, to, openTasks = []) {
 
 /**
  * What the "Add work days & holidays" button should write, given ALL tasks from `from` on (any status).
- * A day counts as covered when it has the same task (same id, or same text from a file import) that is
- * open or done. Deleted ones are brought back. Returns { add, restore, skipped }.
+ * A day counts as covered only while it has the same task OPEN (same id, or same text from a file
+ * import). Deleted ones are brought back under their id; done ones stay in History and the day gets
+ * a fresh open copy with a new id. Returns { add, restore, skipped }.
  */
 export function planWorkCalendar(from, to, tasksFromDate) {
   const key = (t) => `${t.date}|${norm(t.text || '')}`;
-  const live = new Set(tasksFromDate.filter((t) => t.status === 'open' || t.status === 'done').flatMap((t) => [t.id, key(t)]));
-  const deleted = new Set(tasksFromDate.filter((t) => t.status === 'deleted').map((t) => t.id));
   const open = tasksFromDate.filter((t) => t.status === 'open');
+  const covered = new Set(open.flatMap((t) => [t.id, key(t)]));
+  const deleted = new Set(tasksFromDate.filter((t) => t.status === 'deleted').map((t) => t.id));
+  const taken = new Set(tasksFromDate.map((t) => t.id));
   const add = [], restore = [];
   let skipped = 0;
   for (const t of workCalendarTasks(from, to, open)) {
-    if (live.has(t.id) || live.has(key(t))) { skipped++; continue; }
-    (deleted.has(t.id) ? restore : add).push(t);
+    if (covered.has(t.id) || covered.has(key(t))) { skipped++; continue; }
+    if (deleted.has(t.id)) { restore.push(t); continue; }
+    let id = t.id;
+    for (let n = 2; taken.has(id); n++) id = `${t.id}_${n}`; // the id is used by a done copy
+    taken.add(id);
+    add.push({ ...t, id });
   }
   return { add, restore, skipped };
 }

@@ -28,20 +28,21 @@ test('workCalendarTasks: holidays first, work on other weekdays', () => {
   assert.equal(weekday('2027-01-01'), 5); // Friday
 });
 
-test('planWorkCalendar: restore deleted, keep done/open, no duplicates of file imports', () => {
+test('planWorkCalendar: restore deleted, re-add done, no duplicates of open ones', () => {
   const W = 'work devops [laptop, badge, food/water]';
   const tasks = [
-    { id: 'work_2026-12-21', date: '2026-12-21', text: W, status: 'done' },        // done -> keep
+    { id: 'work_2026-12-21', date: '2026-12-21', text: W, status: 'done' },        // done -> new open copy
     { id: 'work_2026-12-22', date: '2026-12-22', text: W, status: 'deleted' },     // deleted -> restore
-    { id: 'abc', date: '2026-12-23', text: W, status: 'open' },                    // from a file -> keep
+    { id: 'abc', date: '2026-12-23', text: W, status: 'open' },                    // open from a file -> keep
     { id: 'hol_2026-12-24', date: '2026-12-24', text: 'x', status: 'deleted' },    // deleted holiday -> restore
-    { id: 'zzz', date: '2026-12-29', text: W, status: 'deleted' },                 // deleted file copy -> add
+    { id: 'zzz', date: '2026-12-29', text: W, status: 'done' },                    // done file copy -> add
   ];
   const p = planWorkCalendar('2026-12-21', '2026-12-31', tasks);
   assert.deepEqual(p.restore.map((t) => t.id), ['work_2026-12-22', 'hol_2026-12-24']);
+  assert.ok(p.add.some((t) => t.id === 'work_2026-12-21_2'));                     // done one keeps its id
   assert.ok(p.add.some((t) => t.id === 'work_2026-12-29'));
-  assert.ok(!p.add.some((t) => ['work_2026-12-21', 'work_2026-12-23'].includes(t.id)));
-  assert.equal(p.skipped, 2);
+  assert.ok(!p.add.some((t) => t.date === '2026-12-23'));
+  assert.equal(p.skipped, 1);
   const again = planWorkCalendar('2026-12-21', '2026-12-31',
     [...tasks, ...[...p.add, ...p.restore].map((t) => ({ ...t, status: 'open' }))]);
   assert.equal(again.add.length + again.restore.length, 0);                      // second press: nothing

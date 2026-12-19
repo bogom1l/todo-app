@@ -64,7 +64,9 @@ function renderDays() {
 
   if (window.Sortable) {
     document.querySelectorAll('#view ul.list').forEach((ul) => sortables.push(new Sortable(ul, {
-      group: 'days', animation: 120, delay: 250, delayOnTouchOnly: true, touchStartThreshold: 6, ghostClass: 'sortable-ghost',
+      group: 'days', animation: 120, delay: 250, delayOnTouchOnly: true, touchStartThreshold: 6,
+      // our own floating copy (same look on phone and PC), bright green while moving
+      forceFallback: true, fallbackClass: 'drag-float', ghostClass: 'drag-ghost', chosenClass: 'drag-chosen',
       filter: '.check', preventOnFilter: false, onEnd: onDrop,
     })));
   }
@@ -242,6 +244,7 @@ function wireSwipe() {
   });
   view.addEventListener('pointermove', (e) => {
     if (!s) return;
+    if (s.li.classList.contains('drag-chosen')) { s = null; return; } // a drag started: no swipe
     const dx = e.clientX - s.x, dy = e.clientY - s.y;
     if (!s.horizontal) {
       if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { s = null; return; }  // vertical scroll

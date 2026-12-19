@@ -7,7 +7,9 @@
 
 const cfg = self.APP_CONFIG;
 const SDK = self.FIREBASE_SDK;
-export const configured = !!cfg?.firebase?.apiKey && !cfg.firebase.apiKey.startsWith('PASTE');
+// "?demo" in the address forces the local demo store (for trying things without touching real data).
+const forceDemo = new URLSearchParams(self.location?.search || '').has('demo');
+export const configured = !forceDemo && !!cfg?.firebase?.apiKey && !cfg.firebase.apiKey.startsWith('PASTE');
 
 export function newTask(fields) {
   return {
@@ -83,6 +85,21 @@ async function firebaseStore() {
     async addRule(r) { await F.addDoc(col('rules'), { ...r, createdAt: Date.now() }); },
     deleteRule: (id) => F.deleteDoc(F.doc(db, 'rules', id)),
 
+    /** Everything, straight from the server (not the local cache). */
+    async exportAll() {
+      const [t, r] = await Promise.all([F.getDocsFromServer(col('tasks')), F.getDocsFromServer(col('rules'))]);
+      return { tasks: snapList(t), rules: snapList(r) };
+    },
+    /** Write a backup back, keeping ids (running it twice changes nothing). */
+    async restore({ tasks = [], rules = [] }) {
+      const all = [...tasks.map((x) => ['tasks', x]), ...rules.map((x) => ['rules', x])];
+      for (let i = 0; i < all.length; i += 400) {
+        const b = F.writeBatch(db);
+        for (const [c, { id, ...data }] of all.slice(i, i + 400)) b.set(F.doc(db, c, id), data);
+        await b.commit();
+      }
+    },
+
     async enableNotifications(registration) {
       const M = await import(`${SDK}/firebase-messaging.js`);
       if (!(await M.isSupported())) throw new Error('Push is not supported in this browser.');
@@ -142,6 +159,17 @@ function demoStore() {
     },
     async addRule(r) { data.rules[uid()] = { ...r, createdAt: Date.now() }; save(); },
     async deleteRule(id) { delete data.rules[id]; save(); },
+    async exportAll() {
+      return {
+        tasks: Object.entries(data.tasks).map(([id, t]) => ({ id, ...t })),
+        rules: Object.entries(data.rules).map(([id, r]) => ({ id, ...r })),
+      };
+    },
+    async restore({ tasks = [], rules = [] }) {
+      for (const { id, ...t } of tasks) data.tasks[id] = t;
+      for (const { id, ...r } of rules) data.rules[id] = r;
+      save();
+    },
     async enableNotifications(registration) {
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') throw new Error('Notification permission was not granted.');

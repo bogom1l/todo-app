@@ -175,6 +175,59 @@ export function shouldNotify(task, now, lead = NOTIFY_LEAD_MIN, late = NOTIFY_LA
   return m != null && m <= lead && m >= -late;
 }
 
+// ---------- morning summary ----------
+
+export const SUMMARY_FROM_MIN = 6 * 60 + 30; // 06:30 Sofia
+export const SUMMARY_UNTIL_MIN = 9 * 60;     // give up if the cron is very late
+
+export const inSummaryWindow = (now) => now.minutes >= SUMMARY_FROM_MIN && now.minutes < SUMMARY_UNTIL_MIN;
+export const shouldSendSummary = (now, lastSentDate) => inSummaryWindow(now) && lastSentDate !== now.date;
+
+const taskLine = (t) => `${t.time ? t.time + ' ' : ''}${t.maybe ? '? ' : ''}${t.text}`;
+
+/** { title, body } for today's open tasks, or null when there is nothing to say. */
+export function buildSummary(openTasks, today, maxLines = 8) {
+  const todays = sortTasks(openTasks.filter((t) => t.status === 'open' && t.date === today));
+  const overdue = openTasks.filter((t) => t.status === 'open' && t.date && t.date < today).length;
+  if (!todays.length && !overdue) return null;
+  const n = todays.length;
+  const title = `Today · ${n} task${n === 1 ? '' : 's'}${overdue ? ` · ${overdue} overdue` : ''}`;
+  const lines = todays.slice(0, maxLines).map(taskLine);
+  if (n > maxLines) lines.push(`+${n - maxLines} more`);
+  if (!n) lines.push('Nothing planned for today.');
+  return { title, body: lines.join('\n') };
+}
+
+// ---------- backup as readable text ----------
+
+export function backupToText(tasks, rules, generatedAt = new Date()) {
+  const out = [`Today — backup ${ymd(generatedAt)}`, ''];
+  const block = (t, prefix) => {
+    out.push(`  ${prefix} ${taskLine(t)}${t.kind === 'think' ? '  [think]' : ''}`);
+    if (t.note) for (const l of t.note.split('\n')) out.push(`      ${l}`);
+  };
+  out.push('== Recurring ==');
+  for (const r of rules) out.push(`  ${formatRule(r)}`);
+  out.push('', '== Open ==');
+  const open = tasks.filter((t) => t.status === 'open')
+    .sort((a, b) => (a.date || a.month || '9999').localeCompare(b.date || b.month || '9999') || (a.order ?? 0) - (b.order ?? 0));
+  let head = null;
+  for (const t of open) {
+    const h = t.date || (t.month ? `${t.month} (no day)` : 'someday');
+    if (h !== head) { out.push(h); head = h; }
+    block(t, '○');
+  }
+  out.push('', '== Done (newest first) ==');
+  head = null;
+  for (const t of tasks.filter((x) => x.status === 'done' && x.doneAt).sort((a, b) => b.doneAt - a.doneAt)) {
+    const d = new Date(t.doneAt);
+    const h = ymd(d);
+    if (h !== head) { out.push(h); head = h; }
+    block(t, `✓ ${pad(d.getHours())}:${pad(d.getMinutes())}`);
+  }
+  return out.join('\n') + '\n';
+}
+
 // ---------- import: today.txt ----------
 
 const WEEKDAYS = [

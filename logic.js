@@ -234,54 +234,8 @@ export const HOLIDAYS_BG = {
   '2027-12-27': 'компенсация за 25.12 (Коледа, събота)',
   '2027-12-28': 'компенсация за 26.12 (Коледа, неделя)',
 };
-export const WORK_TASK = { time: '09:00', text: 'work [laptop, keys]' };
+// Last day shown in Days and pickable in the calendar.
 export const WORK_CALENDAR_END = '2027-12-31';
-
-/**
- * Tasks (with fixed ids, so adding twice changes nothing) for every date in [from, to]:
- * a holiday line as the FIRST task of the day, and the work task on other Mon–Fri days.
- */
-export function workCalendarTasks(from, to, openTasks = []) {
-  const out = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) {
-    const day = openTasks.filter((t) => t.date === d);
-    const reason = HOLIDAYS_BG[d];
-    if (reason) {
-      const first = day.length ? Math.min(...day.map((t) => t.order ?? 0)) : 1000;
-      out.push({ id: `hol_${d}`, text: `Неработен (почивен) ден — ${reason}`, note: '', date: d, month: monthOf(d),
-        time: null, maybe: false, kind: 'task', order: first - 1000 });
-    } else if (weekday(d) >= 1 && weekday(d) <= 5) {
-      out.push({ id: `work_${d}`, ...WORK_TASK, note: '', date: d, month: monthOf(d), maybe: false, kind: 'task',
-        order: orderForNew(day, WORK_TASK.time) });
-    }
-  }
-  return out;
-}
-
-/**
- * What the "Add work days & holidays" button should write, given ALL tasks from `from` on (any status).
- * A day counts as covered only while it has the same task OPEN (same id, or same text from a file
- * import). Deleted ones are brought back under their id; done ones stay in History and the day gets
- * a fresh open copy with a new id. Returns { add, restore, skipped }.
- */
-export function planWorkCalendar(from, to, tasksFromDate) {
-  const key = (t) => `${t.date}|${norm(t.text || '')}`;
-  const open = tasksFromDate.filter((t) => t.status === 'open');
-  const covered = new Set(open.flatMap((t) => [t.id, key(t)]));
-  const deleted = new Set(tasksFromDate.filter((t) => t.status === 'deleted').map((t) => t.id));
-  const taken = new Set(tasksFromDate.map((t) => t.id));
-  const add = [], restore = [];
-  let skipped = 0;
-  for (const t of workCalendarTasks(from, to, open)) {
-    if (covered.has(t.id) || covered.has(key(t))) { skipped++; continue; }
-    if (deleted.has(t.id)) { restore.push(t); continue; }
-    let id = t.id;
-    for (let n = 2; taken.has(id); n++) id = `${t.id}_${n}`; // the id is used by a done copy
-    taken.add(id);
-    add.push({ ...t, id });
-  }
-  return { add, restore, skipped };
-}
 
 // ---------- check-run stats (how late GitHub runs the notifier) ----------
 

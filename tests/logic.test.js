@@ -3,50 +3,9 @@ import assert from 'node:assert/strict';
 import {
   addDays, ruleOccursOn, ruleInstances, parseRuleLine, parseRules, formatRule, parseTaskText,
   orderForNew, minutesUntil, shouldNotify, parseTodayTxt, parseCalendarTxt, zonedNow, addMonths,
-  shouldSendSummary, buildSummary, backupToText, workCalendarTasks, HOLIDAYS_BG, weekday,
-  nextRunStats, describeRuns, planWorkCalendar, lateMinutes, formatLate,
+  shouldSendSummary, buildSummary, backupToText, HOLIDAYS_BG, weekday,
+  nextRunStats, describeRuns, lateMinutes, formatLate,
 } from '../logic.js';
-
-test('workCalendarTasks: holidays first, work on other weekdays', () => {
-  const open = [{ date: '2026-12-21', order: 1000, time: '08:00' }, { date: '2026-12-21', order: 2000, time: null },
-    { date: '2026-12-24', order: 1000, text: 'x' }];
-  const all = workCalendarTasks('2026-12-19', '2027-12-31', open);
-  const byId = Object.fromEntries(all.map((t) => [t.id, t]));
-  assert.ok(!byId['work_2026-12-19'] && !byId['work_2026-12-20']);             // weekend
-  assert.equal(byId['work_2026-12-21'].time, '09:00');
-  assert.ok(byId['work_2026-12-21'].order > 1000 && byId['work_2026-12-21'].order < 2000); // after 08:00
-  assert.ok(byId['hol_2026-12-24'].order < 1000);                             // first of the day
-  assert.ok(byId['hol_2026-12-24'].text.startsWith('Неработен (почивен) ден — Бъдни вечер'));
-  assert.ok(!byId['work_2026-12-24'] && !byId['work_2026-12-28'] && !byId['work_2027-05-04']);
-  assert.ok(byId['hol_2026-12-26']);                                          // holiday on a Saturday still listed
-  assert.ok(byId['work_2027-12-31']);
-  assert.equal(all.filter((t) => t.id.startsWith('hol_')).length, Object.keys(HOLIDAYS_BG).length);
-  // compensation days land on Mondays/Tuesdays
-  for (const d of ['2026-12-28', '2027-05-04', '2027-12-27', '2027-12-28']) assert.ok([1, 2].includes(weekday(d)), d);
-  // sanity: date + weekday of a few fixed holidays
-  assert.equal(weekday('2027-05-02'), 0); // Easter Sunday
-  assert.equal(weekday('2027-01-01'), 5); // Friday
-});
-
-test('planWorkCalendar: restore deleted, re-add done, no duplicates of open ones', () => {
-  const W = 'work [laptop, keys]';
-  const tasks = [
-    { id: 'work_2026-12-21', date: '2026-12-21', text: W, status: 'done' },        // done -> new open copy
-    { id: 'work_2026-12-22', date: '2026-12-22', text: W, status: 'deleted' },     // deleted -> restore
-    { id: 'abc', date: '2026-12-23', text: W, status: 'open' },                    // open from a file -> keep
-    { id: 'hol_2026-12-24', date: '2026-12-24', text: 'x', status: 'deleted' },    // deleted holiday -> restore
-    { id: 'zzz', date: '2026-12-29', text: W, status: 'done' },                    // done file copy -> add
-  ];
-  const p = planWorkCalendar('2026-12-21', '2026-12-31', tasks);
-  assert.deepEqual(p.restore.map((t) => t.id), ['work_2026-12-22', 'hol_2026-12-24']);
-  assert.ok(p.add.some((t) => t.id === 'work_2026-12-21_2'));                     // done one keeps its id
-  assert.ok(p.add.some((t) => t.id === 'work_2026-12-29'));
-  assert.ok(!p.add.some((t) => t.date === '2026-12-23'));
-  assert.equal(p.skipped, 1);
-  const again = planWorkCalendar('2026-12-21', '2026-12-31',
-    [...tasks, ...[...p.add, ...p.restore].map((t) => ({ ...t, status: 'open' }))]);
-  assert.equal(again.add.length + again.restore.length, 0);                      // second press: nothing
-});
 
 test('lateMinutes: today, open, time already passed', () => {
   const now = { date: '2026-12-21', minutes: 18 * 60 + 8 }; // 18:08

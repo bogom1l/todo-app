@@ -619,14 +619,14 @@ function toast(msg, label, fn) {
 // "workdays" rule. Runs only while such old open tasks exist from today on, so it never repeats.
 let migratingWork = false;
 async function migrateWorkDays() {
-  const old = state.open.filter((t) => !t.ruleId && t.date >= state.today
-    && t.text === L.WORK_TASK.text && t.time === L.WORK_TASK.time);
+  // the old copies were created by the work-calendar button with ids work_<date> (or work_<date>_<n>)
+  const old = state.open.filter((t) => !t.ruleId && t.date >= state.today && /^work_\d{4}-\d\d-\d\d(_\d+)?$/.test(t.id));
   if (migratingWork || !old.length) return;
   migratingWork = true;
   try {
     if (!state.rules.some((r) => r.freq === 'workdays')) {
       await store.setRule('workdays', { freq: 'workdays', day: null, month: null, maybe: false,
-        time: L.WORK_TASK.time, text: L.WORK_TASK.text, note: '' });
+        time: old[0].time || null, text: old[0].text, note: '' });
     }
     const at = Date.now();
     await store.updateMany(old.map((t) => ({ id: t.id, patch: { status: 'deleted', deletedAt: at } })));

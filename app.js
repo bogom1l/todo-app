@@ -643,6 +643,11 @@ async function main() {
     $('#app').classList.toggle('hidden', !user);
     if (!user) return;
     $('#s-user').textContent = user.email || '';
+    // already allowed notifications on this device: re-register quietly (no prompt)
+    if (store.mode === 'firebase' && 'serviceWorker' in navigator && window.Notification?.permission === 'granted') {
+      navigator.serviceWorker.ready.then((reg) => store.enableNotifications(reg, false))
+        .catch((err) => console.warn('push setup failed:', err));
+    }
     let gotOpen = false, gotRules = false;
     unsub.push(store.watchOpen((list) => {
       state.open = list; gotOpen = true;

@@ -69,7 +69,15 @@
   .tag { font-size: 11px; color: var(--faint); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
   .note { color: var(--muted); font-size: 13px; white-space: pre-wrap; margin-top: 2px; }
   .virtual { opacity: .55; }
-  .sortable-ghost { opacity: .3; }
+  /* moving a task: bright green */
+  li.task.drag-chosen, li.task.drag-ghost, li.task.drag-float {
+    background: #39e75f !important; color: #0b0d10; border-radius: 8px; }
+  li.task.drag-ghost { opacity: .45; }
+  li.task.drag-float { opacity: 1 !important; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+  li.task.drag-chosen .time, li.task.drag-ghost .time, li.task.drag-float .time,
+  li.task.drag-chosen .text, li.task.drag-ghost .text, li.task.drag-float .text,
+  li.task.drag-chosen .note, li.task.drag-ghost .note, li.task.drag-float .note { color: #0b0d10 !important; }
+  li.task.drag-chosen .check, li.task.drag-ghost .check, li.task.drag-float .check { border-color: #0b0d10; }
   .muted { color: var(--muted); } .small { font-size: 12px; }
   .more { margin: 16px 0; color: var(--accent); }
 

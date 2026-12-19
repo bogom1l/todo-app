@@ -275,7 +275,7 @@ export function nextRunStats(prev, nowMs, keep = 48) {
 }
 
 export function describeRuns(run, sent, nowMs) {
-  if (!run?.at) return 'No checks yet. They start once the FIREBASE_SERVICE_ACCOUNT secret is set.';
+  if (!run?.at) return 'No scheduled checks yet: GitHub has not started the 5-minute schedule (manual "Run workflow" runs are not counted here).';
   const hhmm = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const ago = Math.round((nowMs - run.at) / 60000);
   const lines = [`Last check: ${hhmm(run.at)}${run.lateMin != null ? ` (${run.lateMin} min late)` : ''} · ${ago} min ago`];

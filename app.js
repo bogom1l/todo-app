@@ -73,8 +73,8 @@ function renderDays() {
   }
 }
 
-// Today's open tasks whose time has passed: red + clock + "late N min". Runs after every render and
-// every 30 s, touching only those rows (no full re-render, so drags and swipes are not interrupted).
+// Today's open tasks whose time has passed: red + clock + "late N min". Runs after every render,
+// when the app comes back to the screen and every 4 min, touching only those rows (no full re-render, so drags and swipes are not interrupted).
 const CLOCK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 function markLate() {
   if (state.view !== 'days') return;
@@ -607,7 +607,7 @@ function wire() {
   $('#login-pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#login-btn').click(); });
 
   setInterval(checkNewDay, 60_000);
-  setInterval(markLate, 30_000);
+  setInterval(markLate, 4 * 60_000); // every 4 minutes (plus right away when the app is opened)
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); markLate(); } });
 }
 

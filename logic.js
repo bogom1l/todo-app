@@ -226,6 +226,25 @@ export function workCalendarTasks(from, to, openTasks = []) {
   return out;
 }
 
+/**
+ * What the "Add work days & holidays" button should write, given ALL tasks from `from` on (any status).
+ * A day counts as covered when it has the same task (same id, or same text from a file import) that is
+ * open or done. Deleted ones are brought back. Returns { add, restore, skipped }.
+ */
+export function planWorkCalendar(from, to, tasksFromDate) {
+  const key = (t) => `${t.date}|${norm(t.text || '')}`;
+  const live = new Set(tasksFromDate.filter((t) => t.status === 'open' || t.status === 'done').flatMap((t) => [t.id, key(t)]));
+  const deleted = new Set(tasksFromDate.filter((t) => t.status === 'deleted').map((t) => t.id));
+  const open = tasksFromDate.filter((t) => t.status === 'open');
+  const add = [], restore = [];
+  let skipped = 0;
+  for (const t of workCalendarTasks(from, to, open)) {
+    if (live.has(t.id) || live.has(key(t))) { skipped++; continue; }
+    (deleted.has(t.id) ? restore : add).push(t);
+  }
+  return { add, restore, skipped };
+}
+
 // ---------- check-run stats (how late GitHub runs the notifier) ----------
 
 /** New meta/lastRun doc from the previous one. late = minutes beyond the expected 5-minute gap. */

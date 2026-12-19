@@ -591,7 +591,18 @@ async function reopen(t) {
 
 async function main() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').then((r) => { swReg = r; }).catch(() => {});
+    // When a new version is published, the new service worker takes over and the page reloads once,
+    // so the app never keeps running old code. (Not on the very first install.)
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloading && !$('#editor').open && !$('#settings').open) { reloading = true; location.reload(); }
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => {
+      swReg = r;
+      // look for a new version whenever the app comes back to the screen
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
+    }).catch(() => {});
   }
   store = await createStore();
   wire();

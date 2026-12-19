@@ -1,13 +1,15 @@
 // Service worker: offline app shell + silent push notifications.
 importScripts('config.js');
 
-const CACHE = 'today-v7';
+const CACHE = 'today-v9';
 const SHELL = ['./', 'index.html', 'app.js', 'store.js', 'logic.js', 'config.js', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 const CDN_HOSTS = ['www.gstatic.com', 'cdn.jsdelivr.net'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' = take fresh files from the server, not the browser's HTTP cache
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -21,8 +23,9 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin) {
-    // network first, so updates show up right away; cache when offline
-    e.respondWith(fetch(req).then((res) => {
+    // network first, so updates show up right away; cache when offline.
+    // 'no-cache' skips the browser's 10-minute HTTP cache from GitHub Pages (it still revalidates cheaply).
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => {
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(req, copy));
       return res;

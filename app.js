@@ -62,6 +62,7 @@ function renderDays() {
   $('#view').innerHTML = bar + overdue.map((d) => section(d, 'overdue')).join('') +
     windowDates().map((d) => section(d, d === state.today ? 'today' : '')).join('');
 
+  markLate();
   if (window.Sortable) {
     document.querySelectorAll('#view ul.list').forEach((ul) => sortables.push(new Sortable(ul, {
       group: 'days', animation: 120, delay: 250, delayOnTouchOnly: true, touchStartThreshold: 6,
@@ -70,6 +71,28 @@ function renderDays() {
       filter: '.check', preventOnFilter: false, onEnd: onDrop,
     })));
   }
+}
+
+// Today's open tasks whose time has passed: red + clock + "late N min". Runs after every render and
+// every 30 s, touching only those rows (no full re-render, so drags and swipes are not interrupted).
+const CLOCK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+function markLate() {
+  if (state.view !== 'days') return;
+  const d = new Date();
+  const now = { date: L.ymd(d), minutes: d.getHours() * 60 + d.getMinutes() };
+  document.querySelectorAll(`#view section[data-date="${now.date}"] li.task`).forEach((li) => {
+    const t = state.open.find((x) => x.id === li.dataset.id);
+    const late = t ? L.lateMinutes(t, now) : 0;
+    li.classList.toggle('late', late > 0);
+    let badge = li.querySelector('.late-tag');
+    if (!late) { badge?.remove(); return; }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'late-tag';
+      li.querySelector('.text').after(badge);
+    }
+    badge.innerHTML = `${CLOCK}${L.formatLate(late)}`;
+  });
 }
 
 async function onDrop(evt) {
@@ -580,7 +603,8 @@ function wire() {
   $('#login-pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#login-btn').click(); });
 
   setInterval(checkNewDay, 60_000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewDay(); });
+  setInterval(markLate, 30_000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); markLate(); } });
 }
 
 async function reopen(t) {

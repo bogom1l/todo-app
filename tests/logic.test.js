@@ -1,0 +1,206 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  addDays, ruleOccursOn, ruleInstances, parseRuleLine, parseRules, formatRule, parseTaskText,
+  orderForNew, minutesUntil, shouldNotify, parseTodayTxt, parseCalendarTxt, zonedNow, addMonths,
+} from '../logic.js';
+
+test('addDays / addMonths cross boundaries', () => {
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDays('2027-03-01', -1), '2027-02-28');
+  assert.equal(addMonths('2026-12', 1), '2027-01');
+});
+
+test('monthly rule on day 31 falls on the last day of short months', () => {
+  const r = { freq: 'monthly', day: 31 };
+  assert.ok(ruleOccursOn(r, '2027-02-28'));
+  assert.ok(ruleOccursOn(r, '2027-01-31'));
+  assert.ok(!ruleOccursOn(r, '2027-01-30'));
+});
+
+test('yearly rule only in its month', () => {
+  const r = { freq: 'yearly', day: 15, month: 4 };
+  assert.ok(ruleOccursOn(r, '2027-04-15'));
+  assert.ok(!ruleOccursOn(r, '2027-05-15'));
+});
+
+test('ruleInstances gives stable ids', () => {
+  const rules = [{ id: 'y', freq: 'monthly', day: 25, text: 'Phone Bill' }];
+  const out = ruleInstances(rules, ['2026-12-24', '2026-12-25']);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].id, 'r_y_2026-12-25');
+  assert.equal(out[0].text, 'Phone Bill');
+});
+
+test('parseRuleLine', () => {
+  assert.deepEqual(parseRuleLine('monthly 25 | Phone Bill'),
+    { freq: 'monthly', day: 25, month: null, maybe: false, time: null, text: 'Phone Bill', note: '' });
+  const t = parseRuleLine('yearly 07.03 ? 9:30 | Иван рожден ден');
+  assert.equal(t.month, 2); assert.equal(t.maybe, true); assert.equal(t.time, '09:30');
+  assert.equal(parseRuleLine('yearly 15 | no month'), null);
+  assert.equal(parseRuleLine('weekly 1 | nope'), null);
+  assert.equal(formatRule(t), 'yearly 07.03 ? 09:30 | Иван рожден ден');
+  assert.equal(parseRules('monthly 1 | Gym\n\n# comment\nmonthly 15 | Transport').length, 2);
+});
+
+test('parseTaskText handles dash, ?, time, think', () => {
+  assert.deepEqual(parseTaskText('08:00 - trygvam za rabota'), { text: 'trygvam za rabota', time: '08:00', maybe: false, kind: 'task' });
+  assert.deepEqual(parseTaskText('-?Phone 3 meseca'), { text: 'Phone 3 meseca', time: null, maybe: true, kind: 'task' });
+  assert.equal(parseTaskText('9:05 звънни на баба').time, '09:05');
+  assert.equal(parseTaskText('think: kakva usluga').kind, 'think');
+  assert.equal(parseTaskText('25:00 not a time').time, null);
+});
+
+test('orderForNew puts timed tasks in time order', () => {
+  const day = [
+    { order: 1000, time: '08:00' },
+    { order: 2000, time: null },
+    { order: 3000, time: '18:00' },
+  ];
+  const o = orderForNew(day, '12:00');
+  assert.ok(o > 1000 && o < 3000);
+  assert.ok(orderForNew(day, '07:00') < 1000);
+  assert.ok(orderForNew(day, '20:00') > 3000);
+  assert.equal(orderForNew(day, null), 4000);
+  assert.equal(orderForNew([], '10:00'), 1000);
+});
+
+test('notification window: 30 min before, tolerant to a late cron', () => {
+  const now = { date: '2026-12-21', minutes: 7 * 60 + 40 }; // 07:40
+  const t = { status: 'open', date: '2026-12-21', time: '08:00' };
+  assert.equal(minutesUntil(t, now), 20);
+  assert.ok(shouldNotify(t, now));
+  assert.ok(!shouldNotify({ ...t, notified: true }, now));
+  assert.ok(!shouldNotify({ ...t, status: 'done' }, now));
+  assert.ok(!shouldNotify({ ...t, time: '09:00' }, now));          // 80 min away
+  assert.ok(shouldNotify({ ...t, time: '07:35' }, now));           // 5 min late is fine
+  assert.ok(!shouldNotify({ ...t, time: '07:00' }, now));          // 40 min late: skip
+  assert.ok(!shouldNotify({ ...t, time: null }, now));             // no time: never
+  // across midnight
+  const late = { date: '2026-12-21', minutes: 23 * 60 + 50 };
+  assert.ok(shouldNotify({ status: 'open', date: '2026-12-22', time: '00:10' }, late));
+});
+
+test('zonedNow uses Sofia time', () => {
+  // 2026-12-21 06:30 UTC = 09:00 in Sofia (UTC+2 in winter)
+  const z = zonedNow(new Date(Date.UTC(2026, 11, 21, 6, 30)));
+  assert.deepEqual(z, { date: '2026-12-21', minutes: 8 * 60 + 30 });
+});
+
+const TODAY_SAMPLE = `Sub::
+
+ да измия чиниите
+ да полея цветята
+ да взема душ
+
+
+da sgotvq supa
+
+-zapazwam chas za frizior
+
+//
+
+Ned::
+
+-?kino vecherta
+
+//
+
+Pon::
+
+08:00 - trygvam za rabota (laptop, klyuchove)
+
+belejki tel
+
+
+-poruchkata e v magazina.
+   AKO NE SE OBADQT do petak -> az da zvunna.
+
+//
+
+Vt::
+
+08:00 - trygvam za rabota
+
+//
+
+...
+`;
+
+test('parseTodayTxt assigns weekdays forward from today', () => {
+  const tasks = parseTodayTxt(TODAY_SAMPLE, '2026-12-19'); // a Saturday
+  const byDate = (d) => tasks.filter((t) => t.date === d).map((t) => t.text);
+  assert.deepEqual(byDate('2026-12-19'), [
+    'да измия чиниите', 'да полея цветята', 'да взема душ',
+    'da sgotvq supa', 'zapazwam chas za frizior',
+  ]);
+  const sun = tasks.find((t) => t.date === '2026-12-20');
+  assert.equal(sun.maybe, true);
+  const mon = tasks.filter((t) => t.date === '2026-12-21');
+  assert.equal(mon[0].time, '08:00');
+  assert.equal(mon[2].note, 'AKO NE SE OBADQT do petak -> az da zvunna.');
+  assert.equal(tasks.filter((t) => t.date === '2026-12-22').length, 1);
+  assert.equal(mon[0].month, '2026-12');
+});
+
+test('parseTodayTxt: explicit dates in headers and wrap past a week', () => {
+  const t = parseTodayTxt('Pon 28.12::\n-a\n//\nPon::\n-b\n', '2026-12-19');
+  assert.equal(t[0].date, '2026-12-28');
+  assert.equal(t[1].date, '2027-01-04');
+});
+
+const CAL_SAMPLE = `December:
+
+-25.12.2026 - Phone Bill
+
+-30.12.2026 - Chrd Ivan - podarak (v shkafa)
+
+---
+
+
+January 2027:
+
+-01.01.2027 - Gym Bill
+
+-da opravq vratata sam.
+ => ako ne stane -> zvunq na majstor
+
+-15.01.2027 - Music абонамент всеки месец се подновява
+
+---
+
+February:
+
+-podarak za priqtel
+ идея за подарък
+
+-think: q: kak da pochivam poveche?
+       a: po-rano lqgane
+	-po-malko telefon.
+
+---
+
+March:
+
+-proleten remont
+`;
+
+test('parseCalendarTxt: months, years, notes, rule dedupe', () => {
+  const rules = parseRules('monthly 25 | Phone Bill\nmonthly 1 | Gym Bill\nmonthly 15 | Music абонамент');
+  const items = parseCalendarTxt(CAL_SAMPLE, '2026-12-19', rules);
+  const texts = items.map((i) => i.text);
+  assert.ok(!texts.includes('Phone Bill'));
+  assert.ok(!texts.includes('Gym Bill'));
+  assert.ok(!texts.some((t) => t.startsWith('Music')));
+  const bday = items.find((i) => i.text.startsWith('Chrd Ivan'));
+  assert.equal(bday.date, '2026-12-30');
+  const door = items.find((i) => i.text.startsWith('da opravq'));
+  assert.equal(door.date, null);
+  assert.equal(door.month, '2027-01');
+  assert.equal(door.note, '=> ako ne stane -> zvunq na majstor');
+  const think = items.find((i) => i.kind === 'think');
+  assert.equal(think.month, '2027-02');
+  assert.ok(think.note.includes('a: po-rano lqgane'));
+  assert.ok(think.note.includes('-po-malko telefon'));
+  assert.equal(items.find((i) => i.text.startsWith('proleten')).month, '2027-03');
+});

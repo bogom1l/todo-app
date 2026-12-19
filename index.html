@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Today</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1115; --surface: #161920; --surface2: #1c2029; --border: #242833;
+    --text: #e4e6ea; --muted: #868d98; --faint: #5a606b; --accent: #7aa2f7; --red: #f17a8c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { background: none; border: 0; cursor: pointer; padding: 0; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 14px 80px; }
+
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--border);
+    padding-top: env(safe-area-inset-top); }
+  header .wrap { display: flex; align-items: center; gap: 4px; padding-bottom: 0; height: 48px; }
+  .tab { padding: 6px 10px; border-radius: 6px; color: var(--muted); }
+  .tab.on { color: var(--text); background: var(--surface2); }
+  .spacer { flex: 1; }
+  .icon-btn { width: 36px; height: 36px; border-radius: 6px; color: var(--muted); display: grid; place-items: center; }
+  .icon-btn:hover, .tab:hover { color: var(--text); }
+  .banner { font-size: 12px; color: var(--muted); text-align: center; padding: 4px; background: var(--surface); }
+
+  .add { position: sticky; top: calc(48px + env(safe-area-inset-top)); z-index: 4; background: var(--bg);
+    display: flex; gap: 6px; padding: 10px 0; }
+  .add input { flex: 1; min-width: 0; }
+  input[type=text], input[type=search], input[type=email], input[type=password], input[type=date], input[type=time],
+  input[type=month], textarea, select {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; outline: none; }
+  input:focus, textarea:focus, select:focus { border-color: var(--faint); }
+  select { max-width: 42%; }
+  input[type=date], input[type=time], input[type=month] { color-scheme: dark; }
+
+  .day { margin-top: 14px; }
+  .day h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 2px; padding: 4px 0;
+    display: flex; gap: 8px; cursor: pointer; user-select: none; }
+  .day h2 .sub { font-weight: 400; color: var(--faint); }
+  .day.today h2 { color: var(--text); }
+  .day.overdue h2, .day.overdue .text { color: var(--red); }
+  ul.list { list-style: none; margin: 0; padding: 0; min-height: 6px; }
+  ul.list:empty::after { content: "—"; color: var(--faint); font-size: 12px; padding-left: 30px; }
+  li.task { display: flex; gap: 10px; align-items: flex-start; padding: 6px 2px; border-radius: 6px; transition: opacity .15s; }
+  li.task:hover { background: var(--surface); }
+  li.task.leaving { opacity: 0; }
+  .check { flex: none; width: 18px; height: 18px; margin-top: 2px; border: 1.5px solid var(--faint); border-radius: 50%; }
+  .check:hover { border-color: var(--accent); }
+  .done .check { background: var(--faint); border-color: var(--faint); }
+  .body { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
+  .time { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: 6px; }
+  .maybe .text { color: var(--muted); font-style: italic; }
+  .maybe .text::before { content: "? "; }
+  .tag { font-size: 11px; color: var(--faint); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+  .note { color: var(--muted); font-size: 13px; white-space: pre-wrap; margin-top: 2px; }
+  .virtual { opacity: .55; }
+  .sortable-ghost { opacity: .3; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .more { margin: 16px 0; color: var(--accent); }
+
+  dialog { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; width: min(560px, 94vw); max-height: 90vh; }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog h3 { margin: 18px 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  dialog h3:first-child { margin-top: 0; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > .field { flex: 1; min-width: 130px; }
+  textarea { width: 100%; resize: vertical; }
+  .btn { padding: 7px 12px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--border); }
+  .btn:hover { border-color: var(--faint); }
+  .btn.primary { background: var(--accent); color: #0f1115; border-color: var(--accent); }
+  .btn.danger { color: var(--red); }
+  .rules li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 14px; }
+  pre.preview { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-size: 12px;
+    max-height: 200px; overflow: auto; white-space: pre-wrap; }
+
+  #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px;
+    display: none; gap: 14px; align-items: center; z-index: 20; }
+  #toast button { color: var(--accent); }
+
+  #login { max-width: 320px; margin: 18vh auto; display: flex; flex-direction: column; gap: 10px; padding: 0 14px; }
+  #login h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<section id="login" class="hidden">
+  <h1>Today</h1>
+  <input id="login-email" type="email" placeholder="Email" autocomplete="username">
+  <input id="login-pw" type="password" placeholder="Password" autocomplete="current-password">
+  <button id="login-btn" class="btn primary">Sign in</button>
+  <div id="login-err" class="small" style="color:var(--red)"></div>
+</section>
+
+<div id="app" class="hidden">
+  <header>
+    <div class="wrap">
+      <button class="tab on" data-view="days">Days</button>
+      <button class="tab" data-view="months">Months</button>
+      <button class="tab" data-view="history">History</button>
+      <span class="spacer"></span>
+      <button id="open-settings" class="icon-btn" title="Settings" aria-label="Settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </div>
+    <div id="demo-banner" class="banner hidden">Demo mode: data stays in this browser only. Fill in config.js to sync.</div>
+  </header>
+
+  <main class="wrap">
+    <form id="add" class="add" autocomplete="off">
+      <input id="add-text" type="text" placeholder="Add… (18:00 call grandma, ?maybe, 10.03 date, think:)" enterkeyhint="done">
+      <select id="add-target" aria-label="Add to"></select>
+    </form>
+    <div id="search-bar" class="add hidden">
+      <input id="search" type="search" placeholder="Search history…">
+    </div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<dialog id="editor">
+  <form method="dialog" id="editor-form">
+    <div class="field"><label>Task</label><textarea id="e-text" rows="2"></textarea></div>
+    <div class="field"><label>Note</label><textarea id="e-note" rows="3"></textarea></div>
+    <div class="row">
+      <div class="field"><label>Date</label><input id="e-date" type="date"></div>
+      <div class="field"><label>Time</label><input id="e-time" type="time"></div>
+      <div class="field" id="e-month-field"><label>Month (no date)</label><input id="e-month" type="month"></div>
+    </div>
+    <div class="row" style="margin-bottom:14px">
+      <label class="row small"><input id="e-maybe" type="checkbox"> Maybe (?)</label>
+      <label class="row small"><input id="e-think" type="checkbox"> Think</label>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="e-today">Today</button>
+      <button type="button" class="btn" id="e-tomorrow">Tomorrow</button>
+    </div>
+    <div class="row">
+      <button type="button" class="btn danger" id="e-delete">Delete</button>
+      <button type="button" class="btn hidden" id="e-reopen">Mark not done</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="e-cancel">Cancel</button>
+      <button type="submit" class="btn primary" id="e-save">Save</button>
+    </div>
+    <div class="small muted" id="e-meta" style="margin-top:10px"></div>
+  </form>
+</dialog>
+
+<dialog id="settings">
+  <h3>Notifications</h3>
+  <p class="small muted" style="margin-top:0">Silent notification 30 min before every task that has a time.</p>
+  <div class="row">
+    <button class="btn" id="s-notify">Enable on this device</button>
+    <button class="btn" id="s-test">Test notification</button>
+  </div>
+  <div class="small muted" id="s-notify-status" style="margin-top:6px"></div>
+
+  <h3>Recurring</h3>
+  <ul class="rules" id="s-rules" style="list-style:none;padding:0;margin:0"></ul>
+  <div class="row" style="margin-top:8px">
+    <input id="s-rule" type="text" placeholder="monthly 25 | Phone Bill" style="flex:1">
+    <button class="btn" id="s-rule-add">Add</button>
+  </div>
+  <p class="small muted">Format: <code>monthly 25 | text</code> · <code>yearly 10.03 | text</code> · optional <code>?</code> and time: <code>yearly 07.03 ? 09:00 | text</code></p>
+
+  <h3>Import</h3>
+  <div class="row">
+    <select id="s-import-kind" style="max-width:none">
+      <option value="today">today.txt (days)</option>
+      <option value="calendar">calendar (months)</option>
+      <option value="rules">recurring rules (one per line)</option>
+    </select>
+    <button class="btn" id="s-preview">Preview</button>
+    <button class="btn primary" id="s-import" disabled>Import</button>
+  </div>
+  <textarea id="s-import-text" rows="5" style="margin-top:8px" placeholder="Paste the text here"></textarea>
+  <pre class="preview hidden" id="s-import-preview"></pre>
+
+  <h3>Account</h3>
+  <div class="row"><span class="muted small" id="s-user"></span><span class="spacer"></span><button class="btn" id="s-signout">Sign out</button></div>
+  <div class="row" style="margin-top:16px"><span class="spacer"></span><button class="btn" id="s-close">Close</button></div>
+</dialog>
+
+<div id="toast"><span id="toast-msg"></span><button id="toast-btn"></button></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

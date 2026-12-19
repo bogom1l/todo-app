@@ -1,0 +1,151 @@
+// Data layer. Firebase when config.js is filled in, otherwise a local demo store (localStorage).
+// Collections: tasks, rules, tokens. Times are epoch milliseconds.
+//
+// task: { text, note, date|null, month 'YYYY-MM', time|null, maybe, kind 'task'|'think',
+//         status 'open'|'done'|'deleted', order, createdAt, doneAt|null, deletedAt|null,
+//         ruleId|null, notified }
+
+const cfg = self.APP_CONFIG;
+const SDK = self.FIREBASE_SDK;
+export const configured = !!cfg?.firebase?.apiKey && !cfg.firebase.apiKey.startsWith('PASTE');
+
+export function newTask(fields) {
+  return {
+    text: '', note: '', date: null, month: null, time: null, maybe: false, kind: 'task',
+    status: 'open', order: 1000, createdAt: Date.now(), doneAt: null, deletedAt: null,
+    ruleId: null, notified: false, ...fields,
+  };
+}
+
+export async function createStore() {
+  return configured ? firebaseStore() : demoStore();
+}
+
+// ---------------------------------------------------------------- Firebase
+
+async function firebaseStore() {
+  const [{ initializeApp }, A, F] = await Promise.all([
+    import(`${SDK}/firebase-app.js`),
+    import(`${SDK}/firebase-auth.js`),
+    import(`${SDK}/firebase-firestore.js`),
+  ]);
+  const app = initializeApp(cfg.firebase);
+  const auth = A.getAuth(app);
+  const db = F.initializeFirestore(app, {
+    localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }),
+  });
+  const col = (n) => F.collection(db, n);
+  const snapList = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  return {
+    mode: 'firebase',
+    onAuth: (cb) => A.onAuthStateChanged(auth, cb),
+    signIn: (email, pw) => A.signInWithEmailAndPassword(auth, email, pw),
+    signOut: () => A.signOut(auth),
+
+    watchOpen: (cb) => F.onSnapshot(F.query(col('tasks'), F.where('status', '==', 'open')), (s) => cb(snapList(s))),
+    watchRules: (cb) => F.onSnapshot(col('rules'), (s) => cb(snapList(s))),
+
+    async addTask(t) { const ref = await F.addDoc(col('tasks'), newTask(t)); return ref.id; },
+    updateTask: (id, patch) => F.updateDoc(F.doc(db, 'tasks', id), patch),
+    async updateMany(list) {
+      const b = F.writeBatch(db);
+      for (const { id, patch } of list) b.update(F.doc(db, 'tasks', id), patch);
+      await b.commit();
+    },
+    async addTasks(list) {
+      for (let i = 0; i < list.length; i += 400) {
+        const b = F.writeBatch(db);
+        for (const t of list.slice(i, i + 400)) b.set(F.doc(col('tasks')), newTask(t));
+        await b.commit();
+      }
+    },
+    /** Create rule instances that never existed (done/deleted ones are not recreated). Needs network. */
+    async ensureInstances(instances) {
+      for (const inst of instances) {
+        const ref = F.doc(db, 'tasks', inst.id);
+        try {
+          await F.runTransaction(db, async (tx) => {
+            if (!(await tx.get(ref)).exists()) {
+              const { id, ...data } = inst;
+              tx.set(ref, newTask(data));
+            }
+          });
+        } catch { /* offline: try again next time */ }
+      }
+    },
+    async loadHistory(before = null, limit = 200) {
+      const q = F.query(col('tasks'),
+        before ? F.where('doneAt', '<', before) : F.where('doneAt', '>', 0),
+        F.orderBy('doneAt', 'desc'), F.limit(limit));
+      return snapList(await F.getDocs(q));
+    },
+    async addRule(r) { await F.addDoc(col('rules'), { ...r, createdAt: Date.now() }); },
+    deleteRule: (id) => F.deleteDoc(F.doc(db, 'rules', id)),
+
+    async enableNotifications(registration) {
+      const M = await import(`${SDK}/firebase-messaging.js`);
+      if (!(await M.isSupported())) throw new Error('Push is not supported in this browser.');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('Notification permission was not granted.');
+      const messaging = M.getMessaging(app);
+      const token = await M.getToken(messaging, { vapidKey: cfg.vapidKey, serviceWorkerRegistration: registration });
+      await F.setDoc(F.doc(db, 'tokens', token), { token, createdAt: Date.now(), ua: navigator.userAgent });
+      // While the app is open, show the same silent notification ourselves.
+      M.onMessage(messaging, (p) => registration.showNotification(p.data?.title || 'To-do', {
+        body: p.data?.body || '', tag: p.data?.tag, silent: true, icon: 'icons/icon-192.png', badge: 'icons/badge.png',
+      }));
+      return token;
+    },
+  };
+}
+
+// ---------------------------------------------------------------- demo (localStorage)
+
+function demoStore() {
+  const KEY = 'todo-demo-v1';
+  let data = JSON.parse(localStorage.getItem(KEY) || '{"tasks":{},"rules":{}}');
+  const subs = { open: new Set(), rules: new Set() };
+  const save = () => {
+    localStorage.setItem(KEY, JSON.stringify(data));
+    emit();
+  };
+  const emit = () => {
+    const open = Object.entries(data.tasks).filter(([, t]) => t.status === 'open').map(([id, t]) => ({ id, ...t }));
+    const rules = Object.entries(data.rules).map(([id, r]) => ({ id, ...r }));
+    subs.open.forEach((cb) => cb(open));
+    subs.rules.forEach((cb) => cb(rules));
+  };
+  const uid = () => Math.random().toString(36).slice(2, 12);
+  const watch = (set) => (cb) => { set.add(cb); queueMicrotask(emit); return () => set.delete(cb); };
+
+  return {
+    mode: 'demo',
+    onAuth: (cb) => { queueMicrotask(() => cb({ email: 'demo (local only)' })); return () => {}; },
+    signIn: async () => {},
+    signOut: async () => { if (confirm('Demo mode: clear all local demo data?')) { localStorage.removeItem(KEY); location.reload(); } },
+    watchOpen: watch(subs.open),
+    watchRules: watch(subs.rules),
+    async addTask(t) { const id = uid(); data.tasks[id] = newTask(t); save(); return id; },
+    async updateTask(id, patch) { Object.assign(data.tasks[id], patch); save(); },
+    async updateMany(list) { for (const { id, patch } of list) Object.assign(data.tasks[id], patch); save(); },
+    async addTasks(list) { for (const t of list) data.tasks[uid()] = newTask(t); save(); },
+    async ensureInstances(instances) {
+      let changed = false;
+      for (const { id, ...t } of instances) if (!data.tasks[id]) { data.tasks[id] = newTask(t); changed = true; }
+      if (changed) save();
+    },
+    async loadHistory(before = null, limit = 200) {
+      return Object.entries(data.tasks).map(([id, t]) => ({ id, ...t }))
+        .filter((t) => t.doneAt && (!before || t.doneAt < before))
+        .sort((a, b) => b.doneAt - a.doneAt).slice(0, limit);
+    },
+    async addRule(r) { data.rules[uid()] = { ...r, createdAt: Date.now() }; save(); },
+    async deleteRule(id) { delete data.rules[id]; save(); },
+    async enableNotifications(registration) {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('Notification permission was not granted.');
+      throw new Error('Demo mode: push needs Firebase. Use "Test notification" to check how it looks.');
+    },
+  };
+}

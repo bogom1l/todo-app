@@ -130,7 +130,7 @@ test('parseRuleLine', () => {
   assert.deepEqual(parseRuleLine('monthly 25 | Phone Bill'),
     { freq: 'monthly', day: 25, month: null, maybe: false, time: null, text: 'Phone Bill', note: '' });
   const t = parseRuleLine('yearly 07.03 ? 9:30 | Иван рожден ден');
-  assert.equal(t.month, 2); assert.equal(t.maybe, true); assert.equal(t.time, '09:30');
+  assert.equal(t.month, 3); assert.equal(t.maybe, true); assert.equal(t.time, '09:30');
   assert.equal(parseRuleLine('yearly 15 | no month'), null);
   assert.equal(parseRuleLine('weekly 1 | nope'), null);
   assert.equal(formatRule(t), 'yearly 07.03 ? 09:30 | Иван рожден ден');

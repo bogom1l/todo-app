@@ -4,7 +4,7 @@ import {
   addDays, ruleOccursOn, ruleInstances, parseRuleLine, parseRules, formatRule, parseTaskText,
   orderForNew, minutesUntil, shouldNotify, parseTodayTxt, parseCalendarTxt, zonedNow, addMonths,
   shouldSendSummary, buildSummary, backupToText, workCalendarTasks, HOLIDAYS_BG, weekday,
-  nextRunStats, describeRuns, planWorkCalendar,
+  nextRunStats, describeRuns, planWorkCalendar, lateMinutes, formatLate,
 } from '../logic.js';
 
 test('workCalendarTasks: holidays first, work on other weekdays', () => {
@@ -46,6 +46,20 @@ test('planWorkCalendar: restore deleted, re-add done, no duplicates of open ones
   const again = planWorkCalendar('2026-12-21', '2026-12-31',
     [...tasks, ...[...p.add, ...p.restore].map((t) => ({ ...t, status: 'open' }))]);
   assert.equal(again.add.length + again.restore.length, 0);                      // second press: nothing
+});
+
+test('lateMinutes: today, open, time already passed', () => {
+  const now = { date: '2026-12-21', minutes: 18 * 60 + 8 }; // 18:08
+  const t = { status: 'open', date: '2026-12-21' };
+  assert.equal(lateMinutes({ ...t, time: '17:50' }, now), 18);
+  assert.equal(lateMinutes({ ...t, time: '18:08' }, now), 0);    // exactly now: not late yet
+  assert.equal(lateMinutes({ ...t, time: '18:30' }, now), 0);
+  assert.equal(lateMinutes({ ...t, time: null }, now), 0);       // no time: never late
+  assert.equal(lateMinutes({ ...t, time: '08:30', status: 'done' }, now), 0);
+  assert.equal(lateMinutes({ ...t, time: '08:30', date: '2026-12-22' }, now), 0);
+  assert.equal(formatLate(18), 'late 18 min');
+  assert.equal(formatLate(578), 'late 9 h 38 min');
+  assert.equal(formatLate(120), 'late 2 h');
 });
 
 test('morning summary window: from 06:30, once a day', () => {

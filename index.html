@@ -48,6 +48,10 @@
   .day h2 .sub { font-weight: 400; color: var(--faint); }
   .day.today h2 { color: var(--text); }
   .day.overdue h2, .day.overdue .text { color: var(--red); }
+  li.task.late .text, li.task.late .time { color: var(--red); }
+  li.task.late .check { border-color: var(--red); }
+  .late-tag { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; font-size: 11px; color: var(--red);
+    border: 1px solid rgba(241, 122, 140, .45); border-radius: 4px; padding: 0 5px; vertical-align: 1px; white-space: nowrap; }
   ul.list { list-style: none; margin: 0; padding: 0; min-height: 6px; }
   ul.list:empty::after { content: "—"; color: var(--faint); font-size: 12px; padding-left: 30px; }
   li.task { display: flex; gap: 10px; align-items: flex-start; padding: 6px 2px; border-radius: 6px; transition: opacity .15s; }

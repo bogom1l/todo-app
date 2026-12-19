@@ -171,6 +171,18 @@ export function minutesUntil(task, now) {
   return null;
 }
 
+/** Minutes a still-open task of TODAY is past its time (> 0), else 0. now = { date, minutes }. */
+export function lateMinutes(task, now) {
+  if (task.status !== 'open' || task.date !== now.date) return 0;
+  const t = timeToMinutes(task.time);
+  return t != null && t < now.minutes ? now.minutes - t : 0;
+}
+export function formatLate(min) {
+  if (min < 60) return `late ${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return `late ${h} h${m ? ` ${m} min` : ''}`;
+}
+
 export function shouldNotify(task, now, lead = NOTIFY_LEAD_MIN, late = NOTIFY_LATE_MIN) {
   if (task.status !== 'open' || task.notified) return false;
   const m = minutesUntil(task, now);

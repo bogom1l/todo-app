@@ -1,10 +1,8 @@
 name: notify
 
+# Started every 5 minutes by cron-job.org through the API (workflow_dispatch).
+# No GitHub schedule: it ran only every few hours. See SETUP.md, section 6.
 on:
-  schedule:
-    # :03, :08, :13 … — off the busy :00/:05 marks, where GitHub delays most.
-    # GitHub may still run this 5–15 min late; tasks are notified 30 min early
-    - cron: '3-58/5 * * * *'
   workflow_dispatch:
 
 concurrency:

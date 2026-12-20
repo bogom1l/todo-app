@@ -16,7 +16,7 @@ const now = zonedNow();
 console.log(`${now.date} ${Math.floor(now.minutes / 60)}:${String(now.minutes % 60).padStart(2, '0')} Sofia`);
 
 // ---- how late is GitHub? (shown in the app: Settings → Notifications)
-// Every run counts: GitHub's own schedule and the cron-job.org trigger (workflow_dispatch, every 5 min).
+// Runs come from cron-job.org (workflow_dispatch, every 5 min); a manual "Run workflow" counts too.
 if (!dryRun) {
   const runRef = db.collection('meta').doc('lastRun');
   const stats = nextRunStats((await runRef.get()).data(), Date.now());

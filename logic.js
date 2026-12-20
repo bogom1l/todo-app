@@ -3,7 +3,7 @@
 export const DAYS_AHEAD = 21;        // today + 21 more days are shown
 export const NOTIFY_LEAD_MIN = 30;   // notify this many minutes before a timed task
 export const NOTIFY_LATE_MIN = 25;   // still notify if the cron is up to this late after start (late beats never)
-export const CRON_EVERY_MIN = 5;     // .github/workflows/notify.yml runs every 5 minutes
+export const CRON_EVERY_MIN = 5;     // cron-job.org starts .github/workflows/notify.yml every 5 minutes
 export const TIME_ZONE = 'Europe/Sofia';
 
 // ---------- dates (all as 'YYYY-MM-DD' strings, local calendar dates) ----------
@@ -249,7 +249,7 @@ export function nextRunStats(prev, nowMs, keep = 48) {
 }
 
 export function describeRuns(run, sent, nowMs) {
-  if (!run?.at) return 'No checks yet: neither GitHub\'s schedule nor the cron-job.org trigger has run the notifier.';
+  if (!run?.at) return 'No checks yet: the cron-job.org trigger has not run the notifier.';
   const hhmm = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const ago = Math.round((nowMs - run.at) / 60000);
   const lines = [`Last check: ${hhmm(run.at)}${run.lateMin != null ? ` (${run.lateMin} min late)` : ''} · ${ago} min ago`];

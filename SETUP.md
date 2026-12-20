@@ -49,7 +49,7 @@
 3. **today.txt**: целият ти today.txt → Preview → Import
 
 ## 6. Будилник за проверките (cron-job.org)
-GitHub пуска 5-минутния график рядко (през часове). Затова cron-job.org натиска „Run workflow“ на всеки 5 минути.
+GitHub не пуска проверката сам. cron-job.org натиска „Run workflow“ на всеки 5 минути. Ако cron-job.org спре, спират и известията (в приложението „checked HH:MM“ става червено).
 
 1. **GitHub → Settings (профила) → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
    - Name: `cron-job notify`, Expiration: най-дългото позволено (и си сложи задача да го подновиш)

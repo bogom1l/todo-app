@@ -521,7 +521,7 @@ async function showLastCheck() {
     const ago = Math.round((Date.now() - at) / 60000);
     el.textContent = `checked ${L.pad(d.getHours())}:${L.pad(d.getMinutes())}`;
     el.title = `GitHub last checked for notifications ${ago} min ago`;
-    el.classList.toggle('stale', ago > 20); // red: the schedule is late or stopped
+    el.classList.toggle('stale', ago > 20); // red: cron-job.org is late or stopped
   } catch { /* offline: keep the last text */ }
 }
 

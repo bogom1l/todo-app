@@ -48,7 +48,23 @@
 2. **calendar**: `private/2-calendar.txt` → Preview → Import (сметките, които правилата създават сами, се пропускат)
 3. **today.txt**: целият ти today.txt → Preview → Import
 
-## 6. Проверка на известията
+## 6. Будилник за проверките (cron-job.org)
+GitHub пуска 5-минутния график рядко (през часове). Затова cron-job.org натиска „Run workflow“ на всеки 5 минути.
+
+1. **GitHub → Settings (профила) → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
+   - Name: `cron-job notify`, Expiration: най-дългото позволено (и си сложи задача да го подновиш)
+   - Repository access: **Only select repositories → todo-app**
+   - Permissions → Repository permissions → **Actions: Read and write** (нищо друго)
+   - Generate → копирай токена (показва се само веднъж). **Не го пращай никъде другаде.**
+2. **cron-job.org → Create cronjob**
+   - URL: `https://api.github.com/repos/bogom1l/todo-app/actions/workflows/notify.yml/dispatches`
+   - Execution schedule: **Every 5 minutes**
+   - Advanced → Request method: **POST**
+   - Headers: `Authorization: Bearer <токена>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`
+   - Request body: `{"ref":"main"}`
+   - **Test run** → отговор **204** = готово.
+
+## 7. Проверка на известията
 GitHub → **Actions → notify → Run workflow**. В лога пише колко задачи е намерил и на кои е пратил известие.
 Нормално е GitHub да пуска проверката с 5–15 минути закъснение. Затова известието идва 30 минути преди задачата.
 

@@ -249,7 +249,7 @@ export function nextRunStats(prev, nowMs, keep = 48) {
 }
 
 export function describeRuns(run, sent, nowMs) {
-  if (!run?.at) return 'No scheduled checks yet: GitHub has not started the 5-minute schedule (manual "Run workflow" runs are not counted here).';
+  if (!run?.at) return 'No checks yet: neither GitHub\'s schedule nor the cron-job.org trigger has run the notifier.';
   const hhmm = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const ago = Math.round((nowMs - run.at) / 60000);
   const lines = [`Last check: ${hhmm(run.at)}${run.lateMin != null ? ` (${run.lateMin} min late)` : ''} · ${ago} min ago`];

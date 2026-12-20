@@ -6,7 +6,7 @@ self.notifyStyle = (tag) => (String(tag || '').startsWith('summary')
   ? { silent: true }
   : { silent: false, vibrate: [300, 150, 300], requireInteraction: false });
 
-const CACHE = 'today-v21';
+const CACHE = 'today-v22';
 const SHELL = ['./', 'index.html', 'app.js', 'store.js', 'logic.js', 'config.js', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 const CDN_HOSTS = ['www.gstatic.com', 'cdn.jsdelivr.net'];

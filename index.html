@@ -69,6 +69,9 @@
   .check { flex: none; width: 18px; height: 18px; margin-top: 2px; border: 1.5px solid var(--faint); border-radius: 50%; }
   .check:hover { border-color: var(--accent); }
   .done .check { background: var(--faint); border-color: var(--faint); }
+  /* done today: crossed out in Days and Months until midnight (History shows done tasks normally) */
+  #view:not([data-view=history]) .done .text { text-decoration: line-through; }
+  #view:not([data-view=history]) .done .body { opacity: .5; }
   .body { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
   .time { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: 6px; }
   .maybe .text { color: var(--muted); font-style: italic; }

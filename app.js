@@ -5,7 +5,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const state = {
-  open: [], rules: [], view: 'days', today: L.ymd(new Date()), extraDays: 0,
+  open: [], done: [], rules: [], view: 'days', today: L.ymd(new Date()), extraDays: 0,
   history: [], historyAll: false, historyLoaded: false, editing: null, checked: new Set(),
 };
 let store, swReg = null, sortables = [];
@@ -43,7 +43,7 @@ function taskHtml(t, { showDate = false, virtual = false } = {}) {
   const cls = ['task', t.maybe && 'maybe', t.status === 'done' && 'done', virtual && 'virtual'].filter(Boolean).join(' ');
   const datePart = showDate && t.date ? `<span class="time">${Number(t.date.slice(8))}</span>` : '';
   return `<li class="${cls}" data-id="${esc(t.id || '')}">
-    ${virtual ? '<span class="check" style="visibility:hidden"></span>' : '<button class="check" aria-label="Done"></button>'}
+    ${virtual ? '<span class="check" style="visibility:hidden"></span>' : `<button class="check" aria-label="${t.status === 'done' ? 'Mark not done' : 'Done'}"></button>`}
     <div class="body">${datePart}${t.time ? `<span class="time">${esc(t.time)}</span>` : ''}<span class="text">${esc(t.text)}</span>${
       t.kind === 'think' ? '<span class="tag">think</span>' : ''}${t.ruleId || virtual ? '<span class="tag">↻</span>' : ''}${
       t.note ? `<div class="note">${esc(t.note)}</div>` : ''}</div>
@@ -55,6 +55,7 @@ function taskHtml(t, { showDate = false, virtual = false } = {}) {
 function render() {
   sortables.forEach((s) => s.destroy()); sortables = [];
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
+  $('#view').dataset.view = state.view;
   $('#add').classList.toggle('hidden', state.view === 'history');
   $('#search-bar').classList.toggle('hidden', state.view !== 'history');
   if (state.view === 'days') renderDays();
@@ -62,12 +63,15 @@ function render() {
   else renderHistory();
 }
 
+// What Days and Months show: open tasks + the ones done today (crossed out until midnight).
+const listed = () => L.listedTasks(state.open, state.done, state.today);
+
 function renderDays() {
   const byDate = new Map();
-  for (const t of state.open) if (t.date) (byDate.get(t.date) || byDate.set(t.date, []).get(t.date)).push(t);
+  for (const t of listed()) if (t.date) (byDate.get(t.date) || byDate.set(t.date, []).get(t.date)).push(t);
   const overdue = [...byDate.keys()].filter((d) => d < state.today).sort();
   const section = (d, extra) => {
-    const list = L.sortTasks(byDate.get(d) || []);
+    const list = L.sortListed(byDate.get(d) || []);
     const lbl = dayLabel(d);
     // weekends and official holidays in green (missed days stay red)
     const off = extra !== 'overdue' && ([0, 6].includes(L.weekday(d)) || L.HOLIDAYS_BG[d]) ? ' off' : '';
@@ -87,7 +91,7 @@ function renderDays() {
       group: 'days', animation: 120, delay: 250, delayOnTouchOnly: true, touchStartThreshold: 6,
       // our own floating copy (same look on phone and PC), bright green while moving
       forceFallback: true, fallbackClass: 'drag-float', ghostClass: 'drag-ghost', chosenClass: 'drag-chosen',
-      filter: '.check', preventOnFilter: false, onEnd: onDrop,
+      filter: '.check, .done', preventOnFilter: false, onEnd: onDrop,
     })));
   }
 }
@@ -132,14 +136,20 @@ async function showMoreDays() {
 async function onDrop(evt) {
   const date = evt.to.dataset.date;
   const moved = evt.item.dataset.id;
-  const ids = [...evt.to.children].map((li) => li.dataset.id).filter(Boolean);
+  // done tasks stay at the bottom and keep their own order
+  const ids = [...evt.to.children].filter((li) => !li.classList.contains('done')).map((li) => li.dataset.id).filter(Boolean);
   const updates = ids.map((id, i) => ({ id, patch: { order: (i + 1) * 1000 } }));
   const m = updates.find((u) => u.id === moved);
   if (m && evt.from !== evt.to) Object.assign(m.patch, { date, month: L.monthOf(date), notified: false });
-  await store.updateMany(updates);
+  const saved = store.updateMany(updates);
+  // show the result now: a task dropped below the done ones goes back above them, even if nothing changed
+  for (const { id, patch } of updates) Object.assign(state.open.find((t) => t.id === id) || {}, patch);
+  render();
+  await saved;
 }
 
 function renderMonths() {
+  const all = listed();
   const first = L.monthOf(state.today);
   const lastWindow = L.addDays(state.today, L.DAYS_AHEAD);
   let html = '';
@@ -154,10 +164,10 @@ function renderMonths() {
   }
   for (let i = 0; i < 12; i++) {
     const ym = L.addMonths(first, i);
-    const undated = L.sortTasks(state.open.filter((t) => !t.date && t.month === ym));
+    const undated = L.sortListed(all.filter((t) => !t.date && t.month === ym));
     // days inside the Days window are already shown there
     const workRules = new Set(state.rules.filter((r) => r.freq === 'workdays').map((r) => r.id));
-    const dated = state.open.filter((t) => t.date && t.date > lastWindow && L.monthOf(t.date) === ym && !workRules.has(t.ruleId));
+    const dated = all.filter((t) => t.date && t.date > lastWindow && L.monthOf(t.date) === ym && !workRules.has(t.ruleId));
     const virtual = [];
     const everyWorkday = state.rules.filter((r) => r.freq === 'workdays' && L.ruleDatesInMonth(r, ym).length)
       .map((r) => taskHtml({ ...r, id: '', text: `Workdays · ${r.text}`, ruleId: r.id }, { virtual: true })).join('');
@@ -172,10 +182,10 @@ function renderMonths() {
       <ul class="list">${everyWorkday}${undated.map((t) => taskHtml(t)).join('')}${
         datedAll.map(({ t, v }) => taskHtml(t, { showDate: true, virtual: v })).join('')}</ul></section>`;
   }
-  const later = state.open.filter((t) => (t.date ? L.monthOf(t.date) : t.month) > L.addMonths(first, 11));
+  const later = all.filter((t) => (t.date ? L.monthOf(t.date) : t.month) > L.addMonths(first, 11));
   if (later.length) html += `<section class="day"><h2><span>Later</span></h2><ul class="list">${
     later.map((t) => taskHtml(t, { showDate: true })).join('')}</ul></section>`;
-  const noWhen = state.open.filter((t) => !t.date && !t.month);
+  const noWhen = L.sortListed(all.filter((t) => !t.date && !t.month));
   if (noWhen.length) html += `<section class="day"><h2><span>Someday</span></h2><ul class="list">${noWhen.map((t) => taskHtml(t)).join('')}</ul></section>`;
   $('#view').innerHTML = html;
 }
@@ -192,7 +202,9 @@ async function renderHistory() {
     // search needs everything
     while (!state.historyAll) await loadOlder(false);
   }
-  const items = state.history.filter((t) => !q || `${t.text}\n${t.note}`.toLowerCase().includes(q));
+  const found = state.history.filter((t) => !q || `${t.text}\n${t.note}`.toLowerCase().includes(q));
+  const items = found.filter((t) => !L.isDoneOn(t, state.today)); // today's are still in Days / Months
+  const doneToday = found.length - items.length;
   const groups = new Map();
   for (const t of items) {
     const d = L.ymd(new Date(t.doneAt));
@@ -207,7 +219,7 @@ async function renderHistory() {
         return taskHtml({ ...t, note: [t.note, `done ${at}${planned}`].filter(Boolean).join('\n') });
       }).join('')}</ul></section>`;
   }
-  if (!items.length) html = `<p class="muted">${q ? 'Nothing found.' : 'Nothing done yet.'}</p>`;
+  if (!items.length) html = `<p class="muted">${doneToday ? `${doneToday} done today, moving here after midnight.` : q ? 'Nothing found.' : 'Nothing done yet.'}</p>`;
   if (!state.historyAll && !q) html += '<button class="more" id="older">Load older</button>';
   $('#view').innerHTML = html;
 }
@@ -365,7 +377,7 @@ function wireSwipe() {
   view.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch' || state.view !== 'days') return;
     const li = e.target.closest('li.task');
-    if (li?.dataset.id) s = { li, x: e.clientX, y: e.clientY, dx: 0, horizontal: false };
+    if (li?.dataset.id && !li.classList.contains('done')) s = { li, x: e.clientX, y: e.clientY, dx: 0, horizontal: false };
   });
   view.addEventListener('pointermove', (e) => {
     if (!s) return;
@@ -396,7 +408,7 @@ function wireSwipe() {
 }
 
 function findTask(id) {
-  return state.open.find((t) => t.id === id) || state.history.find((t) => t.id === id);
+  return state.open.find((t) => t.id === id) || state.done.find((t) => t.id === id) || state.history.find((t) => t.id === id);
 }
 
 function openEditor(id) {
@@ -786,6 +798,12 @@ async function main() {
       state.open = list; gotOpen = true;
       if (state.view !== 'history') render();
       if (gotRules) syncInstances();
+    }));
+    // Everything done from today on; after midnight listed() drops yesterday's by itself.
+    unsub.push(store.watchDone(L.parseYmd(state.today).getTime(), (list) => {
+      state.done = list;
+      state.historyLoaded = false; // also when it was done on another device
+      if (state.view !== 'history') render();
     }));
     unsub.push(store.watchRules((list) => {
       state.rules = list; gotRules = true;

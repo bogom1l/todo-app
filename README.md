@@ -8,6 +8,7 @@ vibe coded with claude code - opus 5.5
 - **Days**: today plus the next 21 days ("Show 21 more days" goes up to 31.12.2027). Tasks can have a time, a note, `?` for maybe, and `think:`. Drag a task between days. On the phone, swipe right for done and left for +1 day.
 - **Colors**: a task turns yellow 10 min before its time and red once it is late. Missed days stay red at the top until moved. Weekends and official Bulgarian holidays are green.
 - **Months**: things for a month without a day, tasks further ahead, and recurring rules (`monthly 25 | …`, `yearly 10.03 | …`, `workdays 09:00 | …` for Mon–Fri except holidays).
+- **Done**: a finished task stays crossed out at the bottom of its day until midnight, then moves to History. Tap its circle again to undo. A missed task done today is shown under Today.
 - **History**: every done task is kept forever and can be searched.
 - **Notifications**: a push with vibration about 30 min before each timed task, plus a silent morning summary at 06:30.
 - **Backup and restore** as `.json` or `.txt`. Works offline.

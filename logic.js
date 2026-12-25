@@ -150,6 +150,31 @@ export function sortTasks(list) {
   return [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
 }
 
+// ---------- done today: stays in the list until midnight, then only in History ----------
+
+/** Done during the day `today` (device time, the same days History groups by). */
+export const isDoneOn = (t, today) => t.status === 'done' && !!t.doneAt && ymd(new Date(t.doneAt)) === today;
+
+/**
+ * Open tasks + the ones done today, as Days and Months show them. A late task done today is shown
+ * under today (or this month), because its own day is no longer on screen. Only the shown copy
+ * moves: the stored date stays, so History can still say when it was planned.
+ */
+export function listedTasks(open, done, today) {
+  const ids = new Set(open.map((t) => t.id));
+  const month = monthOf(today);
+  return [...open, ...done.filter((t) => isDoneOn(t, today) && !ids.has(t.id)).map((t) => {
+    if (t.date) return t.date < today ? { ...t, date: today, month } : t;
+    return t.month && t.month < month ? { ...t, month } : t;
+  })];
+}
+
+/** Open tasks in their order, then the done ones, last done at the bottom. */
+export function sortListed(list) {
+  return [...sortTasks(list.filter((t) => t.status !== 'done')),
+    ...list.filter((t) => t.status === 'done').sort((a, b) => a.doneAt - b.doneAt)];
+}
+
 /** Order value that places a new task: timed tasks go after the last task with time <= theirs. */
 export function orderForNew(dayTasks, time) {
   const sorted = sortTasks(dayTasks);

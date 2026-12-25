@@ -5,6 +5,7 @@ import {
   orderForNew, minutesUntil, shouldNotify, parseTodayTxt, parseCalendarTxt, zonedNow, addMonths,
   shouldSendSummary, buildSummary, backupToText, HOLIDAYS_BG, weekday,
   nextRunStats, describeRuns, lateMinutes, formatLate,
+  isDoneOn, listedTasks, sortListed,
 } from '../logic.js';
 
 test('lateMinutes: today, open, time already passed', () => {
@@ -19,6 +20,41 @@ test('lateMinutes: today, open, time already passed', () => {
   assert.equal(formatLate(18), 'late 18 min');
   assert.equal(formatLate(578), 'late 9 h 38 min');
   assert.equal(formatLate(120), 'late 2 h');
+});
+
+test('done today stays listed until midnight, then only in History', () => {
+  const at = (d, h, m) => new Date(2026, 11, d, h, m).getTime(); // December 2026, device time
+  const done = (id, date, doneAt, more = {}) => ({ id, status: 'done', date, month: date?.slice(0, 7) ?? null, doneAt, ...more });
+  const t = done('a', '2026-12-21', at(21, 23, 59));
+  assert.ok(isDoneOn(t, '2026-12-21'));
+  assert.ok(!isDoneOn(t, '2026-12-22'));                               // one minute later: a new day
+  assert.ok(!isDoneOn({ ...t, status: 'open', doneAt: null }, '2026-12-21'));
+  assert.deepEqual(listedTasks([], [t], '2026-12-22'), []);
+  assert.deepEqual(listedTasks([], [t], '2026-12-21'), [t]);
+
+  const list = listedTasks([{ id: 'o', status: 'open', date: '2026-12-19' }, { id: 'both', status: 'open', date: '2026-12-21' }], [
+    done('late', '2026-12-18', at(21, 9, 0)),
+    done('future', '2026-12-24', at(21, 9, 0)),
+    done('both', '2026-12-21', at(21, 9, 0)),                          // just reopened: shown once, as open
+    done('month', null, at(21, 9, 0), { month: '2026-11' }),
+    done('someday', null, at(21, 9, 0)),
+  ], '2026-12-21');
+  assert.deepEqual(list.map((x) => [x.id, x.status, x.date, x.month ?? null]), [
+    ['o', 'open', '2026-12-19', null],                                 // not done: stays on its missed day
+    ['both', 'open', '2026-12-21', null],
+    ['late', 'done', '2026-12-21', '2026-12'],
+    ['future', 'done', '2026-12-24', '2026-12'],
+    ['month', 'done', null, '2026-12'],
+    ['someday', 'done', null, null],
+  ]);
+});
+
+test('sortListed: open first in their order, done at the bottom by time done', () => {
+  const list = [
+    { id: 'd2', status: 'done', order: 1, doneAt: 200 }, { id: 'o2', status: 'open', order: 20 },
+    { id: 'd1', status: 'done', order: 30, doneAt: 100 }, { id: 'o1', status: 'open', order: 10 },
+  ];
+  assert.deepEqual(sortListed(list).map((t) => t.id), ['o1', 'o2', 'd1', 'd2']);
 });
 
 test('morning summary window: from 06:30, once a day', () => {

@@ -47,6 +47,9 @@ async function firebaseStore() {
     signOut: () => A.signOut(auth),
 
     watchOpen: (cb) => F.onSnapshot(F.query(col('tasks'), F.where('status', '==', 'open')), (s) => cb(snapList(s))),
+    /** Tasks done since a moment (epoch ms). */
+    watchDone: (since, cb) => F.onSnapshot(F.query(col('tasks'), F.where('doneAt', '>=', since)),
+      (s) => cb(snapList(s).filter((t) => t.status === 'done'))),
     watchRules: (cb) => F.onSnapshot(col('rules'), (s) => cb(snapList(s))),
 
     async addTask(t) { const ref = await F.addDoc(col('tasks'), newTask(t)); return ref.id; },
@@ -148,15 +151,17 @@ async function firebaseStore() {
 function demoStore() {
   const KEY = 'todo-demo-v1';
   let data = JSON.parse(localStorage.getItem(KEY) || '{"tasks":{},"rules":{}}');
-  const subs = { open: new Set(), rules: new Set() };
+  const subs = { open: new Set(), done: new Set(), rules: new Set() };
   const save = () => {
     localStorage.setItem(KEY, JSON.stringify(data));
     emit();
   };
   const emit = () => {
-    const open = Object.entries(data.tasks).filter(([, t]) => t.status === 'open').map(([id, t]) => ({ id, ...t }));
+    const byStatus = (s) => Object.entries(data.tasks).filter(([, t]) => t.status === s).map(([id, t]) => ({ id, ...t }));
+    const open = byStatus('open'), done = byStatus('done');
     const rules = Object.entries(data.rules).map(([id, r]) => ({ id, ...r }));
     subs.open.forEach((cb) => cb(open));
+    subs.done.forEach((cb) => cb(done));
     subs.rules.forEach((cb) => cb(rules));
   };
   const uid = () => Math.random().toString(36).slice(2, 12);
@@ -168,6 +173,7 @@ function demoStore() {
     signIn: async () => {},
     signOut: async () => { if (confirm('Demo mode: clear all local demo data?')) { localStorage.removeItem(KEY); location.reload(); } },
     watchOpen: watch(subs.open),
+    watchDone: (since, cb) => watch(subs.done)((list) => cb(list.filter((t) => t.doneAt >= since))),
     watchRules: watch(subs.rules),
     async addTask(t) { const id = uid(); data.tasks[id] = newTask(t); save(); return id; },
     async updateTask(id, patch) { Object.assign(data.tasks[id], patch); save(); },

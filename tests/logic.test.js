@@ -5,7 +5,7 @@ import {
   orderForNew, minutesUntil, shouldNotify, parseTodayTxt, parseCalendarTxt, zonedNow, addMonths,
   shouldSendSummary, buildSummary, backupToText, HOLIDAYS_BG, weekday,
   nextRunStats, describeRuns, lateMinutes, formatLate,
-  isDoneOn, listedTasks, sortListed,
+  isDoneOn, listedTasks, sortListed, needsNewPlace, sortTasks,
 } from '../logic.js';
 
 test('lateMinutes: today, open, time already passed', () => {
@@ -152,6 +152,19 @@ test('orderForNew puts timed tasks in time order', () => {
   assert.ok(orderForNew(day, '20:00') > 3000);
   assert.equal(orderForNew(day, null), 4000);
   assert.equal(orderForNew([], '10:00'), 1000);
+});
+
+test('editing the time moves the task to its place in the day', () => {
+  const d = '2026-12-21';
+  const t1 = { id: 't1', date: d, time: '14:00', order: 1000 }, t2 = { id: 't2', date: d, time: '15:00', order: 2000 };
+  assert.ok(needsNewPlace(t2, d, '13:30'));
+  const edited = { ...t2, time: '13:30', order: orderForNew([t1], '13:30') };
+  assert.deepEqual(sortTasks([t1, edited]).map((t) => t.id), ['t2', 't1']);
+  assert.ok(needsNewPlace(t2, '2026-12-22', '15:00'));   // another day
+  assert.ok(needsNewPlace(t2, '2026-12-22', null));
+  assert.ok(!needsNewPlace(t2, d, '15:00'));             // only the text changed: keeps a dragged place
+  assert.ok(!needsNewPlace(t2, d, null));                // time removed: stays where it is
+  assert.ok(!needsNewPlace(t2, null, '13:30'));          // no day (Months)
 });
 
 test('notification window: 30 min before, tolerant to a late cron', () => {

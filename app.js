@@ -445,7 +445,7 @@ async function saveEditor(e) {
     kind: $('#e-think').checked ? 'think' : 'task',
   };
   if (date !== t.date || time !== t.time) patch.notified = false;
-  if (date && date !== t.date && t.status === 'open') {
+  if (L.needsNewPlace(t, date, time)) {
     patch.order = L.orderForNew(state.open.filter((x) => x.date === date && x.id !== t.id), time);
   }
   $('#editor').close();

@@ -196,6 +196,9 @@ export function orderForNew(dayTasks, time) {
   return (sorted.at(-1).order ?? 0) + 1000;
 }
 
+/** An edited task gets a new place in its day when it moves to another day or gets another time. */
+export const needsNewPlace = (t, date, time) => !!date && (date !== t.date || (!!time && time !== t.time));
+
 // ---------- notifications ----------
 
 /** Minutes from `now` until the task starts (negative = already started), or null. */
